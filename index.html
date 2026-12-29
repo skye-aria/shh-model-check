@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
-<meta name="description" content="小黑黑模型檢查器 shh-model-check：純本地檢視・GLB / OBJ / STL / VRM / FBX 診斷。零上傳，檢查上色方式、貼圖、尺寸、面數、動作與警告。" />
+<meta name="description" content="小黑黑模型檢查器 shh-model-check：純本地檢視・GLB / OBJ / STL / VRM / FBX 診斷。零上傳，檢查上色方式、貼圖、尺寸、面數、動作與警告，可做兩模型輪廓對比診斷（IoU 重合度＋差異熱力圖），並將整篇分析整理成報告，一鍵複製給 AI。" />
 <link rel="icon" href="data:," />
 <title>小黑黑模型檢查器 shh-model-check</title>
 <style>
@@ -160,6 +160,50 @@
   .compare .col img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:var(--viewer)}
   .compare h3{margin:10px 0 4px;word-break:break-all;font-size:17px}
 
+  /* ===== AI 分析報告（整篇純文字，一鍵複製） ===== */
+  .ai-report{margin-top:26px}
+  .ai-report-text{width:100%;height:172px;resize:vertical;border-radius:14px;
+    border:1px solid var(--line);background:rgba(24,8,24,.88);color:var(--text);
+    padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:14px;line-height:1.6}
+  .ai-report-text.expanded{height:min(62vh,560px)}
+  .ai-report-text:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .ai-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  .ai-actions button{flex:1 1 140px}
+  .ai-actions .ai-copy{flex:2 1 230px;min-height:58px;font-size:20px;font-weight:800}
+  #aiCopyStatus{min-height:1.55em;font-weight:700;margin-top:10px}
+  #aiCopyStatus.ok{color:var(--good)}
+  #aiCopyStatus.err{color:var(--warn)}
+
+  /* ===== 輪廓對比診斷 ===== */
+  .diag{margin-top:26px}
+  .diag-controls{display:grid;gap:10px;margin:14px 0}
+  @media(min-width:760px){.diag-controls{grid-template-columns:1fr 1fr 1fr auto;align-items:end}}
+  .diag-controls label{display:grid;gap:5px;font-weight:700;font-size:15px;color:var(--muted)}
+  .diag-controls select{width:100%;color:var(--text)}
+  .diag-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .iou-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+  @media(min-width:760px){.iou-grid{grid-template-columns:repeat(5,1fr)}}
+  .iou-card{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+  .iou-card .ang{color:var(--muted);font-size:15px;font-weight:700}
+  .iou-card .pct{font-size:30px;font-weight:900;line-height:1.2}
+  .iou-card .pct.good{color:var(--good)} .iou-card .pct.warn{color:var(--warn)} .iou-card .pct.bad{color:var(--bad)}
+  .iou-card .sub{color:var(--muted);font-size:14px;line-height:1.45}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:15px;color:var(--muted)}
+  .legend .sw{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:6px;border:1px solid var(--line)}
+  .diag-img{width:100%;height:auto;border-radius:16px;border:1px solid var(--line);background:var(--viewer);display:block}
+  .diff-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:10px 0;font-size:16px}
+  .diff-table th,.diff-table td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;word-break:break-word}
+  .diff-table th{color:var(--muted);font-size:15px}
+  .diff-table td:first-child{color:var(--muted);font-weight:700}
+  @media(max-width:600px){.diff-table{font-size:14px}.diff-table th,.diff-table td{padding:7px 5px}}
+  .overlay-wrap{display:grid;gap:14px;margin-top:12px}
+  @media(min-width:760px){.overlay-wrap{grid-template-columns:minmax(0,520px) 1fr;align-items:start}}
+  .overlay-canvas{width:100%;max-width:520px;aspect-ratio:1;height:auto;border-radius:16px;border:1px solid var(--line);background:var(--viewer);display:block}
+  .sliders{display:grid;gap:12px}
+  .sliders label{display:grid;gap:4px;font-weight:700;font-size:15px;color:var(--muted)}
+  .sliders label .val{color:var(--text);font-weight:800}
+  .sliders input[type="range"]{width:100%;min-height:36px;accent-color:var(--accent)}
   .guide{display:grid;gap:10px;margin-top:14px}
   @media(min-width:720px){.guide{grid-template-columns:1fr 1fr}}
   .guide article{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;
@@ -171,12 +215,28 @@
   .brandfoot img{width:132px;height:132px;object-fit:contain;display:block;margin:0 auto 8px}
   .brandfoot .brandname{color:var(--text);font-weight:700;font-size:17px}
   .brandfoot .repo{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  img,canvas{max-width:100%}
+  button,.viewer,.toolbar,.filecard{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  body{overscroll-behavior-y:contain}
+  .kv dt{min-width:0;flex:0 1 45%}
+  .kv dd{min-width:0}
+  .hint{max-width:calc(100% - 16px);white-space:normal;text-align:center}
+  /* 手機（尤其 Android）：毛玻璃模糊＋多層漸層會令捲動時合成負荷過大，
+     出現半頁白晒、卡死甚至跳出程式；改用不透明面板並關閉模糊與陰影動畫 */
+  @media(max-width:820px),(pointer:coarse){
+    :root{--panel:rgba(43,16,54,.94);--panel2:rgba(62,22,72,.92);--chip:rgba(84,28,92,.9)}
+    body{background:linear-gradient(160deg,#2a0a2e 0%,#1d0a24 46%,#330f26 100%);overflow-x:clip}
+    .drop,.banner,.filecard,.panel,.compare .col,.guide article{
+      backdrop-filter:none;-webkit-backdrop-filter:none}
+    .banner.huge{animation:none}
+    .viewer{height:min(62svh,580px)}
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>小黑黑模型檢查器</h1>
-  <p class="lead">純本地檢視・GLB / OBJ / STL / VRM / FBX 診斷。零上傳、免安裝，選擇檔案即可檢查上色方式、貼圖、尺寸、面數、動作與警告。</p>
+  <p class="lead">純本地檢視・GLB / OBJ / STL / VRM / FBX 診斷。零上傳、免安裝，選擇檔案即可檢查上色方式、貼圖、尺寸、面數、動作與警告；載入兩個模型後，還可做輪廓對比診斷，量出兩個版本的外形差多少。整篇檢查結果可整理成報告，一鍵複製給 AI 分析。</p>
 
   <section class="drop" id="drop" aria-label="選擇模型檔案">
     <p class="big">點選按鈕選擇檔案，或將檔案拖曳至此</p>
@@ -231,7 +291,7 @@
         <select id="animSelect"></select>
         <button type="button" id="animPlayBtn" aria-pressed="true">暫停</button>
       </div>
-      <p class="muted" style="font-size:15px">「原色」表示不受光影影響、接近貼圖或頂點本身的顏色，方便對照繪製時的原貌。VRM 的 MToon 材質在此為近似顯示；FBX 綁骨模型以靜止姿勢顯示。</p>
+      <p class="muted" style="font-size:15px">「原色」表示不受光影影響、接近貼圖或頂點本身的顏色，方便對照繪製時的原貌。VRM 的 MToon 材質在此為近似顯示；FBX 綁骨模型以靜止姿勢顯示。手機上預覽貼圖會縮小至最高 2048 顯示以免記憶體不足閃退，報告內的貼圖尺寸仍為檔案原始尺寸。</p>
     </div>
 
     <section class="panel" id="report" aria-live="polite"></section>
@@ -241,6 +301,86 @@
     <h2 style="margin-top:26px">版本對照</h2>
     <p class="muted">同一個模型的多個版本，可從檔案大小、面數、尺寸與上色方式分辨。</p>
     <div class="compare" id="compareGrid"></div>
+  </section>
+
+  <section class="panel ai-report" id="aiReportSection" aria-label="AI 分析報告">
+    <h2>AI 分析報告</h2>
+    <p class="muted">整篇檢查結果已整理成純文字，不用逐項複製。載入模型後自動產生；做完下方輪廓對比診斷、或調整參考圖疊加後，內容會同步更新。預覽框只顯示一部分，複製的是完整報告。</p>
+    <textarea class="ai-report-text" id="aiReportText" readonly aria-label="AI 分析報告全文預覽（可捲動）"></textarea>
+    <div class="ai-actions">
+      <button type="button" class="primary ai-copy" id="aiCopyBtn" disabled>複製報告俾 AI</button>
+      <button type="button" id="aiDownloadBtn" disabled>下載 .txt</button>
+      <button type="button" id="aiExpandBtn" aria-expanded="false">展開全文</button>
+    </div>
+    <p id="aiCopyStatus" aria-live="polite"></p>
+  </section>
+
+  <section class="panel diag" id="diagSection" aria-label="輪廓對比診斷">
+    <h2>輪廓對比診斷（IoU 重合度＋差異熱力圖）</h2>
+    <p>載入兩個模型（或同一模型的兩個版本）後，用<strong>完全相同的正交投影鏡頭與解析度</strong>（無透視變形，深度不同也不會被放大）渲染正面、45 度、側面、背面，提取黑白輪廓遮罩，計算每個角度的 <strong>IoU 重合度</strong>（100% 表示輪廓完全重合），並生成差異熱力圖：輪廓差得越遠，顏色越熱。結果拼成一張對照圖，可下載存檔，方便逐輪修改時量度進步或退步。</p>
+    <div id="diagEmpty">
+      <p class="muted">尚未載入兩個可預覽的模型。先在上方選擇兩個模型檔案，或載入範例試一次診斷流程。</p>
+      <div class="diag-actions">
+        <button type="button" id="diagSampleBtn">載入範例試診斷</button>
+      </div>
+    </div>
+    <div id="diagControls" hidden>
+      <div class="diag-controls">
+        <label>模型 A（基準）<select id="diagA"></select></label>
+        <label>模型 B（對照）<select id="diagB"></select></label>
+        <label>對齊方式
+          <select id="diagAlign">
+            <option value="normalize" selected>同高置中（只比外形）</option>
+            <option value="original">原始尺寸與原點（連大小位置一起比）</option>
+          </select>
+        </label>
+        <div class="diag-actions">
+          <button type="button" class="primary" id="diagRunBtn">開始輪廓診斷</button>
+          <button type="button" id="diagDownloadBtn" disabled>下載對照圖 PNG</button>
+        </div>
+      </div>
+      <p class="muted" style="font-size:15px">「同高置中」會把兩個模型縮放到相同高度再比外形，適合不同格式或單位的模型；「原始尺寸與原點」不縮放，大小或位置不同也會扣分，只適合相同格式、相同單位的版本對照。正面以模型本身的 +Z 方向為準；若模型有動作，診斷使用目前姿勢，請先讓兩個模型停在相同姿勢再量。</p>
+    </div>
+    <p id="diagStatus" aria-live="polite"></p>
+    <div id="diagResults" hidden>
+      <div class="iou-grid" id="iouGrid"></div>
+      <div class="legend" aria-label="熱力圖圖例">
+        <span><span class="sw" style="background:#e8dceb"></span>兩者重合</span>
+        <span><span class="sw" style="background:linear-gradient(90deg,#ffd640,#ff2d55)"></span>只有 A 有（越紅差越遠）</span>
+        <span><span class="sw" style="background:linear-gradient(90deg,#40e0ff,#5050ff)"></span>只有 B 有（越藍差越遠）</span>
+      </div>
+      <img class="diag-img" id="diagComposite" alt="輪廓對比診斷對照圖：正面、45 度、側面、背面的 A 輪廓、B 輪廓、差異熱力圖與 IoU 分數" />
+      <h3>兩模型差異表</h3>
+      <div id="diagDiffTable"></div>
+      <p class="muted" style="font-size:15px">IoU 經驗參考：95% 以上輪廓幾乎相同；90–95% 有小差異；80–90% 差異明顯；80% 以下先檢查姿勢、朝向與對齊方式是否一致，再判斷外形。分數只是輔助，最後仍以眼睛看對照圖為準。</p>
+    </div>
+
+    <h3>參考圖疊加對位</h3>
+    <p>選擇一張參考圖（例如角色設定圖的正面圖），半透明疊在模型 A 的正面輪廓上，調整透明度、大小與位置，即可對位看輪廓差在哪裡。參考圖只在本地開啟，不會上傳。</p>
+    <div class="diag-actions" style="margin:10px 0">
+      <button type="button" id="refPickBtn">選擇參考圖</button>
+      <button type="button" id="refClearBtn" hidden>移除參考圖</button>
+      <input type="file" id="refInput" hidden accept="image/png,image/jpeg,image/webp" />
+    </div>
+    <div class="overlay-wrap">
+      <canvas class="overlay-canvas" id="overlayCanvas" width="640" height="640" aria-label="參考圖與模型 A 正面輪廓疊加預覽"></canvas>
+      <div class="sliders">
+        <label>參考圖透明度 <span class="val" id="refOpacityVal">55%</span>
+          <input type="range" id="refOpacity" min="10" max="100" value="55" /></label>
+        <label>參考圖大小 <span class="val" id="refScaleVal">100%</span>
+          <input type="range" id="refScale" min="30" max="250" value="100" /></label>
+        <label>左右移動 <span class="val" id="refXVal">0</span>
+          <input type="range" id="refX" min="-260" max="260" value="0" /></label>
+        <label>上下移動 <span class="val" id="refYVal">0</span>
+          <input type="range" id="refY" min="-260" max="260" value="0" /></label>
+        <p id="refIou" class="muted" aria-live="polite">載入模型並完成一次診斷（或選擇參考圖）後，這裡會顯示正面輪廓與參考圖的估算重合度。</p>
+      </div>
+    </div>
+
+    <div class="banner warn" style="margin-bottom:0">
+      <strong>請留意：IoU 只量外輪廓。</strong>
+      <div>它量不到貼圖顏色、UV 黑位（封洞面採樣到黑色那類問題）、法線、手指細節與模型內部穿模——輪廓 100% 重合，顏色仍可能出錯。透明或蕾絲等以 alpha 挖空的部件，在輪廓遮罩中會當作實心。鏡頭對齊、姿勢或朝向不一致時，分數會被冤枉扣低；請先確認兩個模型姿勢與朝向相同，再看分數。</div>
+    </div>
   </section>
 
   <section aria-label="格式說明">
@@ -306,15 +446,100 @@ var companionMtl={};     /* basename(lower) -> text */
 var companionImg={};     /* basename(lower) -> objectURL */
 var pendingLarge=[];     /* 等待確認的大檔案 */
 var viewState={unlit:false,wire:false,grid:false,lightBg:false};
+var diagRunning=false;
+/* 手機（觸控裝置）記憶體與 GPU 較緊：降低渲染倍率與貼圖預覽上限，
+   避免高模令頁面卡死或被系統跳出程式。大檔確認門檻統一為 100 MB：
+   100 MB 以下直接載入（只顯示進度），超過先彈大字紅邊警告要確認 */
+var isCoarse=!!(window.matchMedia&&window.matchMedia("(pointer:coarse)").matches);
+var LARGE_LIMIT=100*1024*1024;
+var TEX_CAP=isCoarse?2048:4096;
+function yieldUI(){ return new Promise(function(r){ setTimeout(r,0); }); }
+/* 可增長的 Float32 緩衝：解析大模型時避免普通 JS 陣列逐角展開食爆記憶體 */
+function makeF32(cap){ return {a:new Float32Array(cap||4096),n:0}; }
+function f32Ensure(b,need){
+  if(b.n+need>b.a.length){
+    var na=new Float32Array(Math.max(b.a.length*2,b.n+need));
+    na.set(b.a.subarray(0,b.n)); b.a=na;
+  }
+}
+function f32Push3(b,x,y,z){ f32Ensure(b,3); b.a[b.n++]=x; b.a[b.n++]=y; b.a[b.n++]=z; }
+function f32Push2(b,x,y){ f32Ensure(b,2); b.a[b.n++]=x; b.a[b.n++]=y; }
+function f32Finish(b){ var out=b.a.slice(0,b.n); b.a=null; b.n=0; return out; }
+/* 預覽貼圖上限：4K 貼圖每張連 mipmap 約佔 85 MB GPU 記憶體，多張同時存在
+   是手機閃退主因之一；縮小預覽副本，報告數字仍顯示原始尺寸 */
+function capTexture(tex){
+  try{
+    var img=tex&&tex.image; if(!img) return;
+    var w=img.width||img.naturalWidth, h=img.height||img.naturalHeight;
+    if(!w||!h||Math.max(w,h)<=TEX_CAP) return;
+    var sc=TEX_CAP/Math.max(w,h);
+    var c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(w*sc)); c.height=Math.max(1,Math.round(h*sc));
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    tex.image=c; tex.needsUpdate=true;
+    if(img.close) img.close();
+  }catch(e){ /* 縮小失敗就用原圖，不影響檢查 */ }
+}
+function capObjectTextures(obj){
+  if(!obj) return;
+  var seen=new Set();
+  obj.traverse(function(o){
+    (Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
+      if(!m) return;
+      ["map","emissiveMap","normalMap","roughnessMap","metalnessMap"].forEach(function(k){
+        if(m[k]&&!seen.has(m[k])){ seen.add(m[k]); capTexture(m[k]); }
+      });
+    });
+  });
+}
 
 /* ============ Three.js 場景 ============ */
 var renderer,scene,camera,controls,modelHolder,gridHelper,axesHelper,clock;
 var threeOK = typeof THREE!=="undefined" && THREE.WebGLRenderer;
+var viewerVisible=true, contextLost=false, rafId=null, cameraMoved=false;
+var suppressRender=false, lastViewW=0, lastViewH=0, lastViewPR=0;
+function viewerPixelRatio(){
+  var cap=isCoarse?1.5:2;
+  var cur=currentEntry();
+  var tris=cur&&cur.stats?cur.stats.triangles:0;
+  if(tris>1200000) cap=Math.min(cap,1);
+  else if(tris>600000) cap=Math.min(cap,1.25);
+  return Math.min(window.devicePixelRatio||1,cap);
+}
+/* 按需渲染：舊版無論有沒有操作都以 60fps 不停渲染高模，
+   手機 GPU 長時間滿載會過熱、記憶體不足而卡死跳出；改為有變化才畫一幀，
+   播放動作或拖動慣性期間才連續渲染，離開畫面即停 */
+function requestRender(){
+  if(!renderer||diagRunning||contextLost||suppressRender||rafId!=null) return;
+  rafId=requestAnimationFrame(renderTick);
+}
+function renderTick(){
+  rafId=null;
+  if(diagRunning||contextLost||!renderer) return;
+  var cur=currentEntry();
+  var playing=!!(cur&&cur.mixer&&cur.playing&&viewerVisible&&!document.hidden);
+  var dt=Math.min(clock.getDelta(),0.1);
+  if(playing) cur.mixer.update(dt);
+  cameraMoved=false;
+  controls.update();
+  if(viewerVisible&&!document.hidden) renderer.render(scene,camera);
+  if(playing||cameraMoved) requestRender();
+}
 function initThree(){
   if(!threeOK){ showStatus("此裝置無法載入 3D 引擎，預覽功能無法使用；但仍會盡量分析檔案報告。",true); return; }
   var box=$("viewer");
-  renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:false,stencil:false});
+  renderer.setPixelRatio(viewerPixelRatio());
+  renderer.domElement.addEventListener("webglcontextlost",function(ev){
+    ev.preventDefault(); contextLost=true;
+    if(rafId!=null){ cancelAnimationFrame(rafId); rafId=null; }
+    showStatus("3D 預覽記憶體不足，已暫停顯示以免跳出程式。檢查報告仍可閱讀；可移除其他已載入模型、改用減面版本，或重新整理頁面後只開啟一個模型。",true);
+  });
+  renderer.domElement.addEventListener("webglcontextrestored",function(){
+    contextLost=false; lastViewW=0; lastViewH=0;
+    resizeViewer(); requestRender();
+    showStatus("3D 預覽已恢復。",false);
+  });
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.05;
@@ -330,25 +555,47 @@ function initThree(){
   var fill=new THREE.DirectionalLight(0xdde4ff,0.7); fill.position.set(-3,1,-2); scene.add(fill);
   try{
     var pmrem=new THREE.PMREMGenerator(renderer);
-    scene.environment=pmrem.fromScene(new THREE.RoomEnvironment(),0.04).texture;
+    var roomEnv=new THREE.RoomEnvironment();
+    scene.environment=pmrem.fromScene(roomEnv,0.04).texture;
+    pmrem.dispose();
+    roomEnv.traverse(function(o){ if(o.geometry) o.geometry.dispose(); });
   }catch(e){ /* 沒有環境光時仍使用燈光 */ }
   modelHolder=new THREE.Group(); scene.add(modelHolder);
   clock=new THREE.Clock();
+  controls.addEventListener("change",function(){ cameraMoved=true; requestRender(); });
+  if(window.IntersectionObserver){
+    new IntersectionObserver(function(es){
+      viewerVisible=es[0].isIntersecting;
+      if(viewerVisible) requestRender();
+    },{threshold:0.03}).observe(box);
+  }
+  document.addEventListener("visibilitychange",function(){
+    if(!document.hidden) requestRender();
+  });
   resizeViewer();
-  window.addEventListener("resize",resizeViewer);
-  (function loop(){
-    requestAnimationFrame(loop);
-    var dt=Math.min(clock.getDelta(),0.1);
-    var cur=currentEntry();
-    if(cur&&cur.mixer&&cur.playing) cur.mixer.update(dt);
-    controls.update();
-    renderer.render(scene,camera);
-  })();
+  var resizeQueued=false;
+  window.addEventListener("resize",function(){
+    if(diagRunning||resizeQueued) return;
+    resizeQueued=true;
+    requestAnimationFrame(function(){
+      resizeQueued=false;
+      if(diagRunning) return;
+      resizeViewer(); requestRender();
+    });
+  });
+  requestRender();
 }
 function resizeViewer(){
-  if(!renderer) return;
+  if(!renderer||diagRunning) return;
   var box=$("viewer"), w=box.clientWidth||320, h=box.clientHeight||400;
-  renderer.setSize(w,h);
+  var pr=viewerPixelRatio();
+  /* 尺寸未變就不重設畫布：手機捲動時網址列收放會頻繁觸發 resize，
+     每次重設 drawing buffer 都會重新配置 GPU 記憶體，容易卡頓 */
+  if(w!==lastViewW||h!==lastViewH||pr!==lastViewPR){
+    lastViewW=w; lastViewH=h; lastViewPR=pr;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w,h);
+  }
   camera.aspect=w/h; camera.updateProjectionMatrix();
 }
 function currentEntry(){
@@ -384,6 +631,7 @@ function frameCamera(entry){
   axesHelper.position.set(b.min.x,b.min.y,b.min.z);
   axesHelper.visible=viewState.grid;
   scene.add(axesHelper);
+  requestRender();
 }
 function applyViewState(){
   var cur=currentEntry();
@@ -420,6 +668,7 @@ function applyViewState(){
   $("gridBtn").setAttribute("aria-pressed",String(viewState.grid));
   $("bgBtn").setAttribute("aria-pressed",String(viewState.lightBg));
   $("bgBtn").textContent=viewState.lightBg?"深色背景":"淺色背景";
+  requestRender();
 }
 
 /* ============ GLB / VRM 結構分析（不需載入預覽即可讀取） ============ */
@@ -467,7 +716,7 @@ function parseGLBMeta(buffer){
     try{
       var txt=new TextDecoder().decode(new Uint8Array(buffer.slice(0,Math.min(buffer.byteLength,64*1024*1024))));
       var j0=JSON.parse(txt);
-      if(j0&&j0.asset){ meta.json=j0; meta.isTextGltf=true; fillGLTFMeta(meta,j0,null); return meta; }
+      if(j0&&j0.asset){ meta.isTextGltf=true; fillGLTFMeta(meta,j0,null); return meta; }
     }catch(e){}
     throw new Error("這個檔案不是 GLB 格式（檔頭不正確），可能副檔名錯誤，或檔案已損壞。");
   }
@@ -475,8 +724,7 @@ function parseGLBMeta(buffer){
   meta.glbVersion=version;
   var jsonLen=dv.getUint32(12,true);
   var jsonText=new TextDecoder().decode(new Uint8Array(buffer,20,jsonLen));
-  var json=JSON.parse(jsonText);
-  meta.json=json;
+  var json=JSON.parse(jsonText); /* 不保留整份 JSON，避免每個模型長佔記憶體 */
   var bin=null, off=20+jsonLen;
   if(off+8<=buffer.byteLength){
     var binLen=dv.getUint32(off,true);
@@ -658,35 +906,49 @@ function parseMTL(text){
   });
   return mats;
 }
-function parseOBJ(text,mtlMats){
-  var positions=[],uvs=[],normals=[],colors=[];
+async function parseOBJ(text,mtlMats,onProgress){
+  /* 分段解析＋typed array：大 OBJ 逐角展開成普通 JS 陣列會食爆手機記憶體，
+     一口氣同步解析又會凍結畫面；每 3 萬行讓出主線程一次 */
+  var positions=makeF32(1<<15), uvs=makeF32(1<<14),
+      normals=makeF32(1<<14), colors=makeF32(1<<15);
   var hasVertexColor=false;
-  var buckets={};       /* material name -> arrays */
+  var buckets={};       /* material name -> typed buffers */
   var bucketOrder=[];
   var curMat="(預設)";
   var groups=new Set(), usedMats=new Set(), mtllibs=[];
   var polygonFaces=0, triangleCount=0;
   function bucket(name){
-    if(!buckets[name]){ buckets[name]={pos:[],uv:[],nor:[],col:[],hasNor:false,hasUv:false}; bucketOrder.push(name); }
+    if(!buckets[name]){
+      buckets[name]={pos:makeF32(1<<15),uv:makeF32(1<<14),nor:makeF32(1<<15),
+        col:makeF32(1<<15),hasNor:false,hasUv:false};
+      bucketOrder.push(name);
+    }
     return buckets[name];
   }
   function resolve(idx,len){ return idx<0?len+idx:idx-1; }
-  var lines=text.split(/\r?\n/);
-  for(var li=0;li<lines.length;li++){
-    var line=lines[li].trim();
+  var cursor=0, lineNo=0, textLen=text.length;
+  while(cursor<textLen){
+    var nl=text.indexOf("\n",cursor);
+    if(nl<0) nl=textLen;
+    var line=text.slice(cursor,nl).trim();
+    cursor=nl+1; lineNo++;
+    if(lineNo%30000===0){
+      if(onProgress) onProgress(cursor/textLen);
+      await yieldUI();
+    }
     if(!line||line[0]==="#") continue;
     var sp=line.indexOf(" ");
     var key=sp<0?line:line.slice(0,sp);
     var rest=sp<0?"":line.slice(sp+1).trim();
     if(key==="v"){
-      var p=rest.split(/\s+/).map(parseFloat);
-      positions.push(p[0],p[1],p[2]);
-      if(p.length>=6&&isFinite(p[3])){ hasVertexColor=true; colors.push(p[3],p[4],p[5]); }
-      else colors.push(1,1,1);
+      var pv=rest.split(/\s+/).map(parseFloat);
+      f32Push3(positions,pv[0],pv[1],pv[2]);
+      if(pv.length>=6&&isFinite(pv[3])){ hasVertexColor=true; f32Push3(colors,pv[3],pv[4],pv[5]); }
+      else f32Push3(colors,1,1,1);
     }else if(key==="vt"){
-      var t=rest.split(/\s+/).map(parseFloat); uvs.push(t[0]||0,t[1]||0);
+      var tv=rest.split(/\s+/).map(parseFloat); f32Push2(uvs,tv[0]||0,tv[1]||0);
     }else if(key==="vn"){
-      var n=rest.split(/\s+/).map(parseFloat); normals.push(n[0],n[1],n[2]);
+      var nv=rest.split(/\s+/).map(parseFloat); f32Push3(normals,nv[0],nv[1],nv[2]);
     }else if(key==="mtllib"){
       mtllibs.push(baseName(rest));
     }else if(key==="usemtl"){
@@ -701,35 +963,42 @@ function parseOBJ(text,mtlMats){
       if(verts.length<3) continue;
       polygonFaces++;
       var b=bucket(curMat);
+      var posCount=positions.n/3, uvCount=uvs.n/2, norCount=normals.n/3;
       for(var i=1;i+1<verts.length;i++){
         triangleCount++;
-        [verts[0],verts[i],verts[i+1]].forEach(function(vt){
-          var vi=resolve(vt.v,positions.length/3);
-          b.pos.push(positions[vi*3],positions[vi*3+1],positions[vi*3+2]);
-          b.col.push(colors[vi*3],colors[vi*3+1],colors[vi*3+2]);
-          if(vt.vt!=null&&uvs.length){
-            var ti=resolve(vt.vt,uvs.length/2);
-            b.uv.push(uvs[ti*2],uvs[ti*2+1]); b.hasUv=true;
-          }else b.uv.push(0,0);
-          if(vt.vn!=null&&normals.length){
-            var ni=resolve(vt.vn,normals.length/3);
-            b.nor.push(normals[ni*3],normals[ni*3+1],normals[ni*3+2]); b.hasNor=true;
-          }else b.nor.push(0,0,0);
-        });
+        var tri=[verts[0],verts[i],verts[i+1]];
+        for(var k=0;k<3;k++){
+          var vt=tri[k];
+          var vi=resolve(vt.v,posCount);
+          f32Push3(b.pos,positions.a[vi*3],positions.a[vi*3+1],positions.a[vi*3+2]);
+          f32Push3(b.col,colors.a[vi*3],colors.a[vi*3+1],colors.a[vi*3+2]);
+          if(vt.vt!=null&&uvCount){
+            var ti=resolve(vt.vt,uvCount);
+            f32Push2(b.uv,uvs.a[ti*2],uvs.a[ti*2+1]); b.hasUv=true;
+          }else f32Push2(b.uv,0,0);
+          if(vt.vn!=null&&norCount){
+            var ni=resolve(vt.vn,norCount);
+            f32Push3(b.nor,normals.a[ni*3],normals.a[ni*3+1],normals.a[ni*3+2]); b.hasNor=true;
+          }else f32Push3(b.nor,0,0,0);
+        }
       }
     }
   }
   if(!bucketOrder.length) throw new Error("這個 OBJ 內找不到任何面（f 行），可能是空檔案或格式不正確。");
+  var sourceVertices=positions.n/3, sourceUVs=uvs.n/2;
+  positions.a=uvs.a=normals.a=colors.a=null; /* 釋放來源陣列，只留展開後幾何 */
   var group=new THREE.Group();
   var textureRefs=[];
   bucketOrder.forEach(function(name){
     var b=buckets[name];
     var geo=new THREE.BufferGeometry();
-    geo.setAttribute("position",new THREE.Float32BufferAttribute(b.pos,3));
-    if(b.hasUv) geo.setAttribute("uv",new THREE.Float32BufferAttribute(b.uv,2));
-    if(hasVertexColor) geo.setAttribute("color",new THREE.Float32BufferAttribute(b.col,3));
-    if(b.hasNor) geo.setAttribute("normal",new THREE.Float32BufferAttribute(b.nor,3));
-    else geo.computeVertexNormals();
+    geo.setAttribute("position",new THREE.BufferAttribute(f32Finish(b.pos),3));
+    if(b.hasUv) geo.setAttribute("uv",new THREE.BufferAttribute(f32Finish(b.uv),2));
+    else b.uv.a=null;
+    if(hasVertexColor) geo.setAttribute("color",new THREE.BufferAttribute(f32Finish(b.col),3));
+    else b.col.a=null;
+    if(b.hasNor) geo.setAttribute("normal",new THREE.BufferAttribute(f32Finish(b.nor),3));
+    else { b.nor.a=null; geo.computeVertexNormals(); }
     var def=mtlMats?mtlMats[name]:null;
     var mat=new THREE.MeshStandardMaterial({
       color:def&&def.kd?new THREE.Color(def.kd[0],def.kd[1],def.kd[2]):new THREE.Color(0xb9bdc9),
@@ -746,7 +1015,9 @@ function parseOBJ(text,mtlMats){
       var url=companionImg[def.mapKd.toLowerCase()];
       textureRefs.push({name:def.mapKd,present:!!url,material:name});
       if(url){
-        var tex=new THREE.TextureLoader().load(url);
+        var tex=new THREE.TextureLoader().load(url,function(t){
+          capTexture(t); requestRender();
+        });
         tex.colorSpace=THREE.SRGBColorSpace;
         mat.map=tex; mat.color=new THREE.Color(0xffffff);
       }
@@ -764,44 +1035,61 @@ function parseOBJ(text,mtlMats){
   return {object:group,meta:{
     kind:"obj",mtllibs:mtllibs,groups:Array.from(groups),
     usedMats:Array.from(usedMats),polygonFaces:polygonFaces,
-    sourceVertices:positions.length/3,sourceUVs:uvs.length/2,
+    sourceVertices:sourceVertices,sourceUVs:sourceUVs,
     hasVertexColor:hasVertexColor,textureRefs:textureRefs,
     mtlMaterialCount:mtlMats?Object.keys(mtlMats).length:0
   }};
 }
 
 /* ============ STL 解析（二進制 + 文字） ============ */
-function parseSTL(buffer){
+async function parseSTL(buffer,onProgress){
   var dv=new DataView(buffer);
   var isBinary=false, triCount=0;
   if(buffer.byteLength>=84){
     triCount=dv.getUint32(80,true);
     if(84+triCount*50===buffer.byteLength&&triCount>0) isBinary=true;
   }
-  var pos=[],nor=[];
+  var pos=null,nor=null;
   if(isBinary){
+    pos=new Float32Array(triCount*9);
+    nor=new Float32Array(triCount*9);
     for(var i=0;i<triCount;i++){
+      if(i>0&&i%100000===0){
+        if(onProgress) onProgress(i/triCount);
+        await yieldUI();
+      }
       var o=84+i*50;
       var nx=dv.getFloat32(o,true),ny=dv.getFloat32(o+4,true),nz=dv.getFloat32(o+8,true);
       for(var v=0;v<3;v++){
-        var vo=o+12+v*12;
-        pos.push(dv.getFloat32(vo,true),dv.getFloat32(vo+4,true),dv.getFloat32(vo+8,true));
-        nor.push(nx,ny,nz);
+        var vo=o+12+v*12, base=(i*3+v)*3;
+        pos[base]=dv.getFloat32(vo,true);
+        pos[base+1]=dv.getFloat32(vo+4,true);
+        pos[base+2]=dv.getFloat32(vo+8,true);
+        nor[base]=nx; nor[base+1]=ny; nor[base+2]=nz;
       }
     }
   }else{
     var text=new TextDecoder().decode(new Uint8Array(buffer));
     if(!/facet/i.test(text)) throw new Error("這個檔案不像 STL：二進制長度不吻合，也找不到文字版的 facet。");
-    var re=/vertex\s+([-\d.eE+]+)\s+([-\d.eE+]+)\s+([-\d.eE+]+)/g, m, verts=[];
-    while((m=re.exec(text))!==null) verts.push(parseFloat(m[1]),parseFloat(m[2]),parseFloat(m[3]));
-    if(verts.length<9) throw new Error("這個 STL 內找不到完整的三角形。");
-    pos=verts.slice(0,Math.floor(verts.length/9)*9);
+    var re=/vertex\s+([-\d.eE+]+)\s+([-\d.eE+]+)\s+([-\d.eE+]+)/g, m;
+    var verts=makeF32(1<<15), vCount=0;
+    while((m=re.exec(text))!==null){
+      f32Push3(verts,parseFloat(m[1]),parseFloat(m[2]),parseFloat(m[3]));
+      if(++vCount%100000===0){
+        if(onProgress) onProgress(Math.min(1,re.lastIndex/text.length));
+        await yieldUI();
+      }
+    }
+    if(verts.n<9) throw new Error("這個 STL 內找不到完整的三角形。");
+    pos=verts.a.slice(0,Math.floor(verts.n/9)*9);
+    verts.a=null;
     triCount=pos.length/9;
   }
   var geo=new THREE.BufferGeometry();
-  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
-  if(isBinary&&nor.some(function(x){return x!==0;}))
-    geo.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
+  geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  var hasNor=false;
+  if(isBinary&&nor){ for(var q=0;q<nor.length;q++){ if(nor[q]!==0){ hasNor=true; break; } } }
+  if(hasNor) geo.setAttribute("normal",new THREE.BufferAttribute(nor,3));
   else geo.computeVertexNormals();
   var mat=new THREE.MeshStandardMaterial({color:0xb9bdc9,roughness:0.55,metalness:0.05,side:THREE.DoubleSide});
   mat.name="STL 灰色（無色）";
@@ -820,7 +1108,15 @@ function inflateZlib(bytes){
   }
   /* zlib 檔頭 2 bytes */
   if(bytes.length>2&&(bytes[0]&0x0f)===8){ pos=2; }
-  var out=[];
+  /* 輸出用可增長 Uint8Array：舊版逐 byte push 入普通陣列，
+     大 FBX 解壓時記憶體與 GC 負荷都很大，容易卡死 */
+  var out=new Uint8Array(Math.max(1<<16,bytes.length*3)), outLen=0;
+  function ensure(extra){
+    if(outLen+extra>out.length){
+      var na=new Uint8Array(Math.max(out.length*2,outLen+extra));
+      na.set(out.subarray(0,outLen)); out=na;
+    }
+  }
   var LEN_BASE=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
   var LEN_EXTRA=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
   var DIST_BASE=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
@@ -832,14 +1128,14 @@ function inflateZlib(bytes){
     for(i=0;i<lengths.length;i++) if(lengths[i]) blCount[lengths[i]]++;
     var code=0, nextCode=new Array(maxLen+1).fill(0);
     for(i=1;i<=maxLen;i++){ code=(code+blCount[i-1])<<1; nextCode[i]=code; }
-    var table={};
+    var table=new Map();
     for(i=0;i<lengths.length;i++){
       if(lengths[i]){
         var c=nextCode[lengths[i]]++;
         /* 反轉位元，配合 LSB 先讀 */
         var rev=0;
         for(var k=0;k<lengths[i];k++){ rev=(rev<<1)|((c>>k)&1); }
-        table[lengths[i]+":"+rev]=i;
+        table.set(lengths[i]*32768+rev,i);
       }
     }
     return {table:table,maxLen:maxLen};
@@ -848,7 +1144,7 @@ function inflateZlib(bytes){
     var code=0;
     for(var len=1;len<=huff.maxLen;len++){
       code|=bits(1)<<(len-1);
-      var v=huff.table[len+":"+code];
+      var v=huff.table.get(len*32768+code);
       if(v!=null) return v;
     }
     throw new Error("FBX 壓縮資料損壞（Huffman 解碼失敗）。");
@@ -859,7 +1155,9 @@ function inflateZlib(bytes){
     if(btype===0){
       bitBuf=0; bitCnt=0;
       var len=bytes[pos]|(bytes[pos+1]<<8); pos+=4;
-      for(var i=0;i<len;i++) out.push(bytes[pos++]);
+      ensure(len);
+      out.set(bytes.subarray(pos,pos+len),outLen);
+      outLen+=len; pos+=len;
     }else{
       var litHuff, distHuff;
       if(btype===1){
@@ -895,22 +1193,23 @@ function inflateZlib(bytes){
       }
       for(;;){
         var s=decode(litHuff);
-        if(s<256) out.push(s);
+        if(s<256){ ensure(1); out[outLen++]=s; }
         else if(s===256) break;
         else{
           var li=s-257;
           var length=LEN_BASE[li]+bits(LEN_EXTRA[li]);
           var ds=decode(distHuff);
           var dist=DIST_BASE[ds]+bits(DIST_EXTRA[ds]);
-          var start=out.length-dist;
+          var start=outLen-dist;
           if(start<0) throw new Error("FBX 壓縮資料損壞（距離錯誤）。");
-          for(var t=0;t<length;t++) out.push(out[start+t]);
+          ensure(length);
+          for(var t=0;t<length;t++) out[outLen++]=out[start+t];
         }
       }
     }
     if(bfinal) done=true;
   }
-  return new Uint8Array(out);
+  return out.subarray(0,outLen);
 }
 
 function fbxNodeChildren(node,name){
@@ -1158,7 +1457,7 @@ function fbxElementAt(layer,polyIdx,cornerIdx,polyVertIdx,vertIdx,components,out
   return true;
 }
 
-function parseFBX(buffer){
+async function parseFBX(buffer,onProgress){
   var head=new TextDecoder().decode(new Uint8Array(buffer.slice(0,Math.min(64,buffer.byteLength))));
   var tree;
   if(head.indexOf("Kaydara FBX Binary")===0){
@@ -1254,9 +1553,12 @@ function parseFBX(buffer){
     }
     textureRefs.push({name:displayName,present:present,embedded:!!embedded});
     if(url&&typeof THREE!=="undefined"){
-      var tex=new THREE.TextureLoader().load(url);
+      var tex=new THREE.TextureLoader().load(url,function(t){
+        capTexture(t); requestRender();
+      });
       tex.colorSpace=THREE.SRGBColorSpace;
       tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+      if(embedded) tex.userData.blobUrl=url; /* 移除模型時釋放內嵌貼圖 blob */
       threeTexByTextureId[texNode.props[0]]=tex;
     }
   });
@@ -1313,7 +1615,10 @@ function parseFBX(buffer){
 
   /* 幾何 -> Three 網格（依材質分組） */
   var totalPolygons=0,totalSourceVertices=0,anyVertexColor=false,anyUV=false;
-  function buildGeometry(geoNode,modelMaterials){
+  var geoCache={};
+  async function buildGeometry(geoNode,modelMaterials){
+    var geoId=geoNode.props[0];
+    if(geoCache[geoId]) return geoCache[geoId].clone();
     var vertices=fbxArrayProp(fbxNodeChild(geoNode,"Vertices"));
     var polyIndex=fbxArrayProp(fbxNodeChild(geoNode,"PolygonVertexIndex"));
     if(!vertices||!polyIndex||!vertices.length) return null;
@@ -1324,72 +1629,109 @@ function parseFBX(buffer){
     var matLayer=fbxLayerElement(geoNode,"LayerElementMaterial","Materials",null);
     if(colorLayer&&colorLayer.data) anyVertexColor=true;
     if(uvLayer&&uvLayer.data) anyUV=true;
-    /* 切分多邊形 */
-    var polygons=[], current=[];
-    for(var i=0;i<polyIndex.length;i++){
-      var idx=polyIndex[i];
-      if(idx<0){ current.push(~idx); polygons.push(current); current=[]; }
-      else current.push(idx);
-    }
-    if(current.length>=3) polygons.push(current);
-    totalPolygons+=polygons.length;
-    var buckets={}, bucketOrder=[];
-    function bucket(matIdx){
-      if(!buckets[matIdx]){
-        buckets[matIdx]={pos:[],nor:[],uv:[],col:[],hasNor:false};
-        bucketOrder.push(matIdx);
+    /* 第一遍：只計數每個材質桶有多少三角形，不建立多邊形陣列。
+       舊版把每個多邊形存成 JS 陣列、逐角 push 入普通陣列，
+       百萬面 FBX 在手機上會食爆記憶體卡死 */
+    var bucketTris={}, bucketOrder=[], polyTotal=0;
+    function matIndexAt(polyIdx,polyVertCounter,firstVert){
+      if(matLayer&&matLayer.data&&matLayer.data.length){
+        var mv=[0];
+        if(fbxElementAt(matLayer,polyIdx,0,polyVertCounter,firstVert,1,mv)) return mv[0];
       }
-      return buckets[matIdx];
+      return 0;
     }
+    var scanStart=0, scanCount=0, scanVertCounter=0;
+    for(var si=0;si<polyIndex.length;si++){
+      var sidx=polyIndex[si];
+      scanCount++;
+      if(sidx<0||si===polyIndex.length-1){
+        if(scanCount>=3){
+          var firstV=polyIndex[scanStart]; if(firstV<0) firstV=~firstV;
+          var mIdx=matIndexAt(polyTotal,scanVertCounter,firstV);
+          if(bucketTris[mIdx]==null){ bucketTris[mIdx]=0; bucketOrder.push(mIdx); }
+          bucketTris[mIdx]+=scanCount-2;
+        }
+        polyTotal++;
+        scanVertCounter+=scanCount;
+        scanStart=si+1; scanCount=0;
+      }
+    }
+    totalPolygons+=polyTotal;
     var colorComps=4;
     if(colorLayer&&colorLayer.data&&colorLayer.reference!=="IndexToDirect"){
       var expected=colorLayer.mapping==="AllSame"?1:
-        colorLayer.mapping==="ByPolygon"?polygons.length:
+        colorLayer.mapping==="ByPolygon"?polyTotal:
         (colorLayer.mapping==="ByVertice"||colorLayer.mapping==="ByVertex")?Math.floor(vertices.length/3):
         polyIndex.length;
       if(expected>0&&colorLayer.data.length===expected*3) colorComps=3;
     }
-    var polyVertCounter=0;
+    /* 一次配置 exact-size typed array，第二遍直接填入，分段讓出主線程 */
+    var buckets={};
+    bucketOrder.forEach(function(matIdx){
+      var tris=bucketTris[matIdx];
+      buckets[matIdx]={
+        pos:new Float32Array(tris*9), nor:new Float32Array(tris*9),
+        uv:new Float32Array(tris*6),
+        col:(colorLayer&&colorLayer.data)?new Float32Array(tris*9):null,
+        cursor:0, hasNor:false
+      };
+    });
+    var polyVertCounter=0, polyIdx=0;
     var tmp3=[0,0,0], tmp2=[0,0], tmp4=[0,0,0,1];
-    polygons.forEach(function(poly,polyIdx){
-      var matIdx=0;
-      if(matLayer&&matLayer.data&&matLayer.data.length){
-        var mv=[0];
-        if(fbxElementAt(matLayer,polyIdx,0,polyVertCounter,poly[0],1,mv)) matIdx=mv[0];
-      }
-      var b=bucket(matIdx);
-      for(var c=1;c+1<poly.length;c++){
-        var corners=[0,c,c+1];
-        for(var k=0;k<3;k++){
-          var corner=corners[k];
-          var vi=poly[corner];
-          var pvIdx=polyVertCounter+corner;
-          b.pos.push(vertices[vi*3]||0,vertices[vi*3+1]||0,vertices[vi*3+2]||0);
-          if(fbxElementAt(normalLayer,polyIdx,corner,pvIdx,vi,3,tmp3)){
-            b.nor.push(tmp3[0],tmp3[1],tmp3[2]); b.hasNor=true;
-          }else b.nor.push(0,0,0);
-          if(fbxElementAt(uvLayer,polyIdx,corner,pvIdx,vi,2,tmp2))
-            b.uv.push(tmp2[0],tmp2[1]);
-          else b.uv.push(0,0);
-          if(colorLayer&&colorLayer.data){
-            if(fbxElementAt(colorLayer,polyIdx,corner,pvIdx,vi,colorComps,tmp4))
-              b.col.push(tmp4[0],tmp4[1],tmp4[2]);
-            else b.col.push(1,1,1);
+    var start=0, count=0;
+    for(var i=0;i<polyIndex.length;i++){
+      var idx=polyIndex[i];
+      count++;
+      if(idx>=0&&i!==polyIndex.length-1) continue;
+      /* 一個多邊形結束：polyIndex[start .. start+count-1] */
+      if(count>=3){
+        var fv=polyIndex[start]; if(fv<0) fv=~fv;
+        var b=buckets[matIndexAt(polyIdx,polyVertCounter,fv)];
+        for(var c=1;c+1<count;c++){
+          var corners=[0,c,c+1];
+          for(var k=0;k<3;k++){
+            var corner=corners[k];
+            var rawVi=polyIndex[start+corner];
+            var vi=rawVi<0?~rawVi:rawVi;
+            var pvIdx=polyVertCounter+corner;
+            var o3=b.cursor*3, o2=b.cursor*2;
+            b.pos[o3]=vertices[vi*3]||0;
+            b.pos[o3+1]=vertices[vi*3+1]||0;
+            b.pos[o3+2]=vertices[vi*3+2]||0;
+            if(fbxElementAt(normalLayer,polyIdx,corner,pvIdx,vi,3,tmp3)){
+              b.nor[o3]=tmp3[0]; b.nor[o3+1]=tmp3[1]; b.nor[o3+2]=tmp3[2];
+              b.hasNor=true;
+            }
+            if(fbxElementAt(uvLayer,polyIdx,corner,pvIdx,vi,2,tmp2)){
+              b.uv[o2]=tmp2[0]; b.uv[o2+1]=tmp2[1];
+            }
+            if(b.col){
+              if(fbxElementAt(colorLayer,polyIdx,corner,pvIdx,vi,colorComps,tmp4)){
+                b.col[o3]=tmp4[0]; b.col[o3+1]=tmp4[1]; b.col[o3+2]=tmp4[2];
+              }else{ b.col[o3]=1; b.col[o3+1]=1; b.col[o3+2]=1; }
+            }
+            b.cursor++;
           }
         }
       }
-      polyVertCounter+=poly.length;
-    });
+      polyVertCounter+=count;
+      polyIdx++;
+      start=i+1; count=0;
+      if(polyIdx%40000===0){
+        if(onProgress) onProgress(Math.min(1,i/polyIndex.length));
+        await yieldUI();
+      }
+    }
     var group=new THREE.Group();
     group.name=fbxObjName(geoNode);
     bucketOrder.forEach(function(matIdx){
       var b=buckets[matIdx];
-      if(!b.pos.length) return;
+      if(!b.cursor) return;
       var geo=new THREE.BufferGeometry();
-      geo.setAttribute("position",new THREE.Float32BufferAttribute(b.pos,3));
-      if(uvLayer&&uvLayer.data) geo.setAttribute("uv",new THREE.Float32BufferAttribute(b.uv,2));
-      if(colorLayer&&colorLayer.data) geo.setAttribute("color",new THREE.Float32BufferAttribute(b.col,3));
-      if(b.hasNor) geo.setAttribute("normal",new THREE.Float32BufferAttribute(b.nor,3));
+      geo.setAttribute("position",new THREE.BufferAttribute(b.pos,3));
+      if(uvLayer&&uvLayer.data) geo.setAttribute("uv",new THREE.BufferAttribute(b.uv,2));
+      if(b.col) geo.setAttribute("color",new THREE.BufferAttribute(b.col,3));
+      if(b.hasNor) geo.setAttribute("normal",new THREE.BufferAttribute(b.nor,3));
       else geo.computeVertexNormals();
       var matNode=modelMaterials[matIdx]||modelMaterials[0]||null;
       var baseMat=matNode?threeMatById[matNode.props[0]]:defaultMat;
@@ -1403,6 +1745,10 @@ function parseFBX(buffer){
       mesh.name=group.name;
       group.add(mesh);
     });
+    geoCache[geoId]=group;
+    /* 來源頂點／索引陣列已展開完成，立即釋放節點資料，
+       不等整個 FBX 解析完才回收，減低峰值記憶體 */
+    geoNode.children=[]; geoNode.props=[geoId];
     return group;
   }
 
@@ -1423,7 +1769,7 @@ function parseFBX(buffer){
   var rootGroup=new THREE.Group();
   var builtModels={};
   var boneCount=0;
-  function buildModel(modelNode,visited){
+  async function buildModel(modelNode,visited){
     var id=modelNode.props[0];
     if(builtModels[id]) return builtModels[id];
     if(visited[id]) return new THREE.Group();
@@ -1435,33 +1781,41 @@ function parseFBX(buffer){
     applyModelTransform(group,modelNode,"Lcl ");
     builtModels[id]=group;
     var modelMaterials=connectedChildren(modelNode,"Material");
-    connectedChildren(modelNode,"Geometry").forEach(function(geoNode){
-      var built=buildGeometry(geoNode,modelMaterials);
+    var geoNodes=connectedChildren(modelNode,"Geometry");
+    for(var gi=0;gi<geoNodes.length;gi++){
+      var built=await buildGeometry(geoNodes[gi],modelMaterials);
       if(built){
-        applyModelTransform(built,modelNode,"Geometric");
-        group.add(built);
+        /* clone 共用幾何時變換要套在外層，避免改動快取本體 */
+        var holder=new THREE.Group();
+        holder.add(built);
+        applyModelTransform(holder,modelNode,"Geometric");
+        group.add(holder);
       }
-    });
-    connectedChildren(modelNode,"Model").forEach(function(childModel){
-      group.add(buildModel(childModel,visited));
-    });
+    }
+    var childModels=connectedChildren(modelNode,"Model");
+    for(var ci=0;ci<childModels.length;ci++){
+      group.add(await buildModel(childModels[ci],visited));
+    }
     return group;
   }
   var rootModels=models.filter(function(m){
     return connectedParents(m,"Model").length===0;
   });
-  rootModels.forEach(function(m){ rootGroup.add(buildModel(m,{})); });
+  for(var rmi=0;rmi<rootModels.length;rmi++){
+    rootGroup.add(await buildModel(rootModels[rmi],{}));
+  }
   /* 沒有連到 Model 的孤立幾何 */
   var attachedGeoIds={};
   models.forEach(function(m){
     connectedChildren(m,"Geometry").forEach(function(g){ attachedGeoIds[g.props[0]]=true; });
   });
-  geometries.forEach(function(g){
-    if(!attachedGeoIds[g.props[0]]){
-      var built=buildGeometry(g,[]);
-      if(built) rootGroup.add(built);
+  for(var ogi=0;ogi<geometries.length;ogi++){
+    var og=geometries[ogi];
+    if(!attachedGeoIds[og.props[0]]){
+      var obuilt=await buildGeometry(og,[]);
+      if(obuilt) rootGroup.add(obuilt);
     }
-  });
+  }
   if(!rootGroup.children.length)
     throw new Error("FBX 內找不到可顯示的網格（Geometry），可能只有骨骼、相機或空場景。");
   /* Z 軸向上時轉成 Y 軸向上預覽 */
@@ -1501,7 +1855,7 @@ function parseFBX(buffer){
 function analyzeEntry(entry){
   var meta=entry.meta||{};
   var stats={meshes:0,materials:0,triangles:0,vertices:0,morphs:0,bones:0,
-    hasTexture:false,hasVertexColor:false,hasEmissiveTex:false,hasUnlit:false,
+    hasTexture:false,hasVertexColor:false,hasEmissiveTex:false,hasUnlit:false,hasUV:false,
     solidColors:[],bbox:null,fromMetaOnly:false};
   var matSet=new Set();
   if(entry.object){
@@ -1514,6 +1868,7 @@ function analyzeEntry(entry){
         var posA=g.attributes.position;
         if(posA) stats.vertices+=posA.count;
         if(g.attributes.color) stats.hasVertexColor=true;
+        if(g.attributes.uv) stats.hasUV=true;
         if(g.morphAttributes&&g.morphAttributes.position) stats.morphs+=g.morphAttributes.position.length;
         var cnt=g.index?g.index.count:(posA?posA.count:0);
         stats.triangles+=Math.floor(cnt/3);
@@ -1562,6 +1917,7 @@ function analyzeEntry(entry){
       }
     });
   }
+  if(meta.hasUV||(meta.kind==="obj"&&meta.sourceUVs>0)) stats.hasUV=true;
   if(meta.kind==="obj"&&meta.hasVertexColor) stats.hasVertexColor=true;
   if(meta.kind==="obj"&&(meta.textureRefs||[]).some(function(r){return r.present;})) stats.hasTexture=true;
   if(meta.kind==="fbx"&&meta.hasVertexColor) stats.hasVertexColor=true;
@@ -1736,6 +2092,8 @@ function renderList(){
     btn.addEventListener("click",function(){ removeEntry(parseInt(btn.getAttribute("data-remove"),10)); });
   });
   renderCompare();
+  refreshDiagControls();
+  refreshAIReport();
 }
 function statBox(k,v,sub){
   return '<div class="stat"><div class="k">'+esc(k)+'</div><div class="v">'+v+(sub?' <small>'+esc(sub)+'</small>':"")+'</div></div>';
@@ -1935,8 +2293,12 @@ function renderCompare(){
 
 /* ============ 選擇、移除、縮圖 ============ */
 function selectEntry(id,frame){
+  var prev=currentEntry();
   selectedId=id;
   var e=currentEntry();
+  /* 切換模型時釋放上一個模型的 GPU 幾何／貼圖（CPU 資料保留，
+     切回來會自動重新上傳），避免多個大模型同時佔滿手機 GPU 記憶體 */
+  if(prev&&prev.id!==id) releaseGPU(prev);
   if(modelHolder){
     while(modelHolder.children.length) modelHolder.remove(modelHolder.children[0]);
     if(e&&e.object) modelHolder.add(e.object);
@@ -1948,25 +2310,60 @@ function selectEntry(id,frame){
   setupAnimBar(e);
   renderList();
   renderReport();
-  if(renderer) resizeViewer();
+  if(renderer){ resizeViewer(); requestRender(); }
 }
-function disposeObject(obj){
-  if(!obj) return;
-  obj.traverse(function(o){
-    if(o.geometry) o.geometry.dispose();
-    (Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
-      if(!m) return;
-      ["map","emissiveMap","normalMap","roughnessMap","metalnessMap"].forEach(function(k){
-        if(m[k]) m[k].dispose();
-      });
-      m.dispose();
+/* 只釋放 GPU 資源，保留 CPU 幾何／貼圖資料以便之後重新顯示 */
+function releaseGPU(entry){
+  if(!entry||!entry.object) return;
+  var geos=new Set(), mats=new Set(), texs=new Set();
+  function collectMat(m){
+    if(!m||mats.has(m)) return;
+    mats.add(m);
+    ["map","emissiveMap","normalMap","roughnessMap","metalnessMap",
+     "aoMap","alphaMap","bumpMap","displacementMap","lightMap"].forEach(function(k){
+      if(m[k]) texs.add(m[k]);
     });
+  }
+  entry.object.traverse(function(o){
+    if(o.geometry) geos.add(o.geometry);
+    if(o.skeleton&&o.skeleton.boneTexture) texs.add(o.skeleton.boneTexture);
+    (Array.isArray(o.material)?o.material:[o.material]).forEach(collectMat);
+    if(o.userData&&o.userData.origMat)
+      (Array.isArray(o.userData.origMat)?o.userData.origMat:[o.userData.origMat]).forEach(collectMat);
   });
+  if(entry.unlitCache)
+    Object.keys(entry.unlitCache).forEach(function(k){ collectMat(entry.unlitCache[k]); });
+  geos.forEach(function(g){ g.dispose(); });
+  texs.forEach(function(t){ t.dispose(); });
+  mats.forEach(function(m){ m.dispose(); });
+}
+/* 完整釋放一個模型（GPU＋CPU＋內嵌貼圖 blob） */
+function disposeEntry(entry){
+  if(!entry) return;
+  releaseGPU(entry);
+  if(entry.object){
+    var seenTex=new Set();
+    entry.object.traverse(function(o){
+      (Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
+        if(!m) return;
+        ["map","emissiveMap","normalMap","roughnessMap","metalnessMap"].forEach(function(k){
+          var t=m[k];
+          if(t&&t.userData&&t.userData.blobUrl&&!seenTex.has(t)){
+            seenTex.add(t);
+            URL.revokeObjectURL(t.userData.blobUrl);
+            t.userData.blobUrl=null;
+          }
+        });
+      });
+    });
+  }
+  entry.object=null; entry.animations=[]; entry.mixer=null;
+  entry.unlitCache=null; entry.thumb=null;
 }
 function removeEntry(id){
   var idx=entries.findIndex(function(e){return e.id===id;});
   if(idx<0) return;
-  disposeObject(entries[idx].object);
+  disposeEntry(entries[idx]);
   entries.splice(idx,1);
   if(selectedId===id) selectedId=entries.length?entries[0].id:null;
   if(entries.length) selectEntry(selectedId,true);
@@ -1975,10 +2372,13 @@ function removeEntry(id){
     $("viewerEmpty").hidden=false; $("gestureHint").hidden=true;
     setupAnimBar(null); renderList(); renderReport();
   }
+  requestRender();
 }
 function captureThumb(entry){
   if(!renderer||!entry.object) return;
+  suppressRender=true;
   selectEntry(entry.id,true);
+  suppressRender=false;
   renderer.render(scene,camera);
   try{
     var src=renderer.domElement;
@@ -2009,6 +2409,7 @@ function playAnim(e,index){
   action.reset(); action.setLoop(THREE.LoopRepeat,Infinity); action.play();
   e.playing=true;
   setupAnimBar(e);
+  requestRender();
 }
 
 /* ============ 狀態訊息 ============ */
@@ -2046,6 +2447,7 @@ function loadGLB(entry,buffer){
     try{
       loader.parse(buffer,"",function(gltf){
         entry.object=gltf.scene;
+        capObjectTextures(entry.object);
         entry.animations=gltf.animations||[];
         if(entry.animations.length){
           entry.mixer=new THREE.AnimationMixer(entry.object);
@@ -2077,14 +2479,16 @@ async function loadOneFile(file){
   await new Promise(function(r){ setTimeout(r,30); });
   if(ext==="glb"||ext==="vrm"||ext==="gltf"){
     await loadGLB(entry,buffer);
+    buffer=null;
   }else if(ext==="obj"){
     var text=new TextDecoder().decode(new Uint8Array(buffer));
-    /* 先查看 mtllib 名稱，配對 MTL */
+    buffer=null; /* 文字副本已建立，釋放原始 buffer 減低峰值記憶體 */
+    /* 先查看 mtllib 名稱，配對 MTL（只掃開頭，避免切分整個大檔案） */
     var mtlNames=[];
-    text.split(/\r?\n/).slice(0,2000).forEach(function(line){
-      var m=/^\s*mtllib\s+(.+)$/.exec(line);
-      if(m) mtlNames.push(baseName(m[1].trim()));
-    });
+    var mtllibRe=/^\s*mtllib\s+(.+)$/gm, mtllibMatch;
+    var headText=text.slice(0,1024*1024);
+    while((mtllibMatch=mtllibRe.exec(headText))!==null)
+      mtlNames.push(baseName(mtllibMatch[1].trim()));
     var mtlMats=null, mtlPresent=false;
     for(var i=0;i<mtlNames.length;i++){
       var t=companionMtl[mtlNames[i].toLowerCase()];
@@ -2095,22 +2499,38 @@ async function loadOneFile(file){
       var keys=Object.keys(companionMtl);
       if(keys.length===1){ mtlMats=parseMTL(companionMtl[keys[0]]); mtlPresent=true; }
     }
-    var parsed=parseOBJ(text,mtlMats);
+    var parsed=await parseOBJ(text,mtlMats,function(frac){
+      showStatus("解析中「"+file.name+"」"+Math.round(frac*100)+"%…",false,frac);
+    });
+    text=null;
     entry.object=parsed.object; entry.meta=parsed.meta; entry.meta.mtlPresent=mtlPresent;
   }else if(ext==="stl"){
-    var parsedStl=parseSTL(buffer);
+    var parsedStl=await parseSTL(buffer,function(frac){
+      showStatus("解析中「"+file.name+"」"+Math.round(frac*100)+"%…",false,frac);
+    });
+    buffer=null;
     entry.object=parsedStl.object; entry.meta=parsedStl.meta;
   }else if(ext==="fbx"){
-    var parsedFbx=parseFBX(buffer);
+    var parsedFbx=await parseFBX(buffer,function(frac){
+      showStatus("解析中「"+file.name+"」"+Math.round(frac*100)+"%…",false,frac);
+    });
+    buffer=null;
     entry.object=parsedFbx.object; entry.meta=parsedFbx.meta;
   }else{
     throw new Error("不支援 ."+ext+" 格式。此處可開啟 GLB、OBJ、STL、VRM、FBX。");
   }
+  await yieldUI();
   analyzeEntry(entry);
   entries.push(entry);
   if(entry.object){
     captureThumb(entry);
-    if(entry.animations&&entry.animations.length) playAnim(entry,0);
+    /* 高模／大檔不自動播放動作：持續骨骼運算＋渲染是手機卡死來源之一，
+       使用者按「播放」仍可播放 */
+    if(entry.animations&&entry.animations.length&&
+       entry.stats.triangles<=400000&&entry.size<=30*1024*1024)
+      playAnim(entry,0);
+    else if(entry.animations&&entry.animations.length)
+      setupAnimBar(entry);
   }
   return entry;
 }
@@ -2129,7 +2549,9 @@ async function processFiles(files){
       if(extOf(f.name)==="mtl"){
         companionMtl[f.name.toLowerCase()]=await f.text();
       }else{
-        companionImg[f.name.toLowerCase()]=URL.createObjectURL(f);
+        var key=f.name.toLowerCase();
+        if(companionImg[key]) URL.revokeObjectURL(companionImg[key]);
+        companionImg[key]=URL.createObjectURL(f);
       }
     }catch(e){ /* 配件無法讀取時視為不存在 */ }
   }
@@ -2138,8 +2560,8 @@ async function processFiles(files){
       showStatus("已收到 "+companions.length+" 個配件檔（MTL／貼圖）。接著選擇 OBJ 或 FBX 模型，即會自動配對顏色。",false);
     return;
   }
-  var small=models.filter(function(f){return f.size<=30*1024*1024;});
-  var large=models.filter(function(f){return f.size>30*1024*1024;});
+  var small=models.filter(function(f){return f.size<=LARGE_LIMIT;});
+  var large=models.filter(function(f){return f.size>LARGE_LIMIT;});
   var firstNew=null;
   for(var j=0;j<small.length;j++){
     try{
@@ -2176,8 +2598,8 @@ function renderLargeBanner(){
       '<div class="row"><button type="button" class="primary" id="largeSkip">略過這些大檔案</button>'+
       '<button type="button" class="danger-btn" id="largeGo">仍要載入</button></div>';
   }else{
-    b.innerHTML="<strong>⚠ 有大檔案（超過 30 MB）</strong>"+
-      "<div>手機載入會較慢，高模甚至可能閃退。檔案只會在本地開啟，不會上傳。確認後再繼續：</div>"+
+    b.innerHTML="<strong>⚠ 有大檔案（超過 "+Math.round(LARGE_LIMIT/1024/1024)+" MB）</strong>"+
+      "<div>手機載入會較慢，高模甚至可能閃退；建議一次只載入需要的模型，診斷對照時載入兩個即可。檔案只會在本地開啟，不會上傳。確認後再繼續：</div>"+
       "<ul style='margin:8px 0;padding-left:20px'>"+pendingLarge.map(function(f){
         return "<li>"+esc(f.name)+"（"+fmtBytes(f.size)+"）</li>";
       }).join("")+"</ul>"+
@@ -2249,6 +2671,945 @@ function loadSamples(){
   [e1,e2].forEach(function(e){ analyzeEntry(e); entries.push(e); captureThumb(e); });
   selectEntry(e1.id,true);
   showStatus("已載入兩個範例：頂點色球會出現 iPhone AR 變白警告，貼圖方塊則不會。點選檔案卡即可切換對照。",false);
+  return {a:e1.id,b:e2.id};
+}
+
+/* ============ 輪廓對比診斷（IoU + 差異熱力圖，純本地） ============ */
+var DIAG_RES=320, DIAG_FOV=35;
+var diagSel={a:null,b:null}, diagResult=null, diagCompositeCanvas=null;
+var diagSelTouchedB=false; /* 使用者親自選過 B 時，容許 A 與 B 同一模型作 sanity check */
+var diagPreviewURL=null;
+/* 手機／大模型診斷降解析度：256 仍足以量輪廓重合度，
+   但渲染與熱力圖運算負荷明顯較低，不易卡死 */
+function diagResolution(a,b){
+  var big=(a&&a.size>15*1024*1024)||(b&&b.size>15*1024*1024)||
+    (a&&a.stats&&a.stats.triangles>600000)||(b&&b.stats&&b.stats.triangles>600000);
+  return (isCoarse||big)?256:320;
+}
+function setDiagRes(res){
+  DIAG_RES=res;
+  diagMaskCanvas.width=res; diagMaskCanvas.height=res;
+}
+var overlayMask=null, overlayMaskFor=null, overlayTint=null;
+var refImg=null, refURL=null, refName=null, lastRefEstimate=null;
+var diagMaskCanvas=document.createElement("canvas");
+diagMaskCanvas.width=DIAG_RES; diagMaskCanvas.height=DIAG_RES;
+
+function entryById(id){
+  for(var i=0;i<entries.length;i++) if(entries[i].id===id) return entries[i];
+  return null;
+}
+function diagCandidates(){ return entries.filter(function(e){ return !!e.object; }); }
+function clearDiagResults(){
+  diagResult=null;
+  if(diagCompositeCanvas){
+    diagCompositeCanvas.width=0; diagCompositeCanvas.height=0;
+    diagCompositeCanvas=null;
+  }
+  if(diagPreviewURL){ URL.revokeObjectURL(diagPreviewURL); diagPreviewURL=null; }
+  var img=$("diagComposite"); if(img) img.removeAttribute("src");
+  var r=$("diagResults"); if(r) r.hidden=true;
+  var d=$("diagDownloadBtn"); if(d) d.disabled=true;
+  refreshAIReport();
+}
+function refreshDiagControls(){
+  var cands=diagCandidates();
+  var ids=cands.map(function(e){return e.id;});
+  if(ids.indexOf(diagSel.a)<0) diagSel.a=cands.length?cands[0].id:null;
+  if(ids.indexOf(diagSel.b)<0) diagSel.b=cands.length>1?cands[1].id:(cands.length?cands[0].id:null);
+  /* 逐個載入時 B 會先被設為第一個模型；第二個載入後自動改選第二個，
+     避免未有留意就用同一模型自我對比（使用者親自選過 B 則不干預） */
+  if(cands.length>1&&diagSel.a===diagSel.b&&!diagSelTouchedB){
+    var other=cands.filter(function(e){return e.id!==diagSel.a;})[0];
+    if(other) diagSel.b=other.id;
+  }
+  if(overlayMaskFor!=null&&ids.indexOf(overlayMaskFor)<0){
+    overlayMask=null; overlayMaskFor=null; overlayTint=null;
+  }
+  if(diagResult&&(ids.indexOf(diagResult.aId)<0||ids.indexOf(diagResult.bId)<0)){
+    clearDiagResults();
+    $("diagStatus").textContent="對照模型已被移除，診斷結果已清除。";
+  }
+  $("diagEmpty").hidden=cands.length>=2;
+  $("diagControls").hidden=cands.length<1;
+  var sig=ids.join(",")+"|"+cands.map(function(e){return e.name;}).join("|");
+  ["diagA","diagB"].forEach(function(selId){
+    var sel=$(selId);
+    if(sel.getAttribute("data-sig")!==sig){
+      sel.setAttribute("data-sig",sig);
+      sel.innerHTML=cands.map(function(e){
+        return '<option value="'+e.id+'">'+esc(e.format+"・"+e.name)+"</option>";
+      }).join("");
+    }
+  });
+  if(diagSel.a!=null) $("diagA").value=String(diagSel.a);
+  if(diagSel.b!=null) $("diagB").value=String(diagSel.b);
+  $("diagRunBtn").disabled=cands.length<2||diagRunning;
+}
+function bboxOf(entry){
+  if(entry.stats&&entry.stats.bbox) return entry.stats.bbox;
+  try{
+    var box=new THREE.Box3().setFromObject(entry.object);
+    if(isFinite(box.min.x)) return box;
+  }catch(e){}
+  return null;
+}
+function diagTransform(a,b,mode){
+  var boxA=bboxOf(a), boxB=bboxOf(b);
+  if(!boxA||!boxB) throw new Error("無法計算模型外框，無法進行輪廓診斷。");
+  var sizeA=new THREE.Vector3(), sizeB=new THREE.Vector3();
+  var centerA=new THREE.Vector3(), centerB=new THREE.Vector3();
+  boxA.getSize(sizeA); boxB.getSize(sizeB);
+  boxA.getCenter(centerA); boxB.getCenter(centerB);
+  var scaleA=1, scaleB=1, radius, heightUnit;
+  if(mode==="original"){
+    var union=boxA.clone().union(boxB);
+    var unionSize=new THREE.Vector3(), unionCenter=new THREE.Vector3();
+    union.getSize(unionSize); union.getCenter(unionCenter);
+    centerA=unionCenter; centerB=unionCenter.clone();
+    radius=Math.max(unionSize.length()/2,0.0001);
+    heightUnit=sizeA.y>0?sizeA.y:1;
+  }else{
+    scaleA=1/(sizeA.y>1e-9?sizeA.y:Math.max(sizeA.x,sizeA.z,1e-9));
+    scaleB=1/(sizeB.y>1e-9?sizeB.y:Math.max(sizeB.x,sizeB.z,1e-9));
+    radius=Math.max(sizeA.clone().multiplyScalar(scaleA).length()/2,
+                    sizeB.clone().multiplyScalar(scaleB).length()/2,0.0001);
+    heightUnit=1;
+  }
+  /* 正交投影：無透視放大，深度不同的模型輪廓也可公平比較 */
+  var halfExtent=radius*1.06;
+  return {scaleA:scaleA,scaleB:scaleB,centerA:centerA,centerB:centerB,
+    camDist:halfExtent*4,radius:radius,halfExtent:halfExtent,heightUnit:heightUnit,
+    pxPerUnit:DIAG_RES/(2*halfExtent)};
+}
+var diagCamera=null;
+function setupDiagRender(halfExtent){
+  var saved={
+    bg:scene.background, override:scene.overrideMaterial,
+    tone:renderer.toneMapping, fov:camera.fov, aspect:camera.aspect,
+    near:camera.near, far:camera.far,
+    camPos:camera.position.clone(), target:controls.target.clone(),
+    gridVis:gridHelper?gridHelper.visible:false,
+    axesVis:axesHelper?axesHelper.visible:false
+  };
+  diagRunning=true;
+  if(rafId!=null){ cancelAnimationFrame(rafId); rafId=null; }
+  renderer.domElement.style.visibility="hidden";
+  renderer.setPixelRatio(1);
+  renderer.setSize(DIAG_RES,DIAG_RES,false);
+  renderer.toneMapping=THREE.NoToneMapping;
+  scene.background=new THREE.Color(0x000000);
+  scene.overrideMaterial=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide});
+  if(gridHelper) gridHelper.visible=false;
+  if(axesHelper) axesHelper.visible=false;
+  camera.fov=DIAG_FOV; camera.aspect=1;
+  diagCamera=new THREE.OrthographicCamera(
+    -halfExtent,halfExtent,halfExtent,-halfExtent,halfExtent*0.5,halfExtent*10);
+  return saved;
+}
+function teardownDiagRender(saved){
+  if(scene.overrideMaterial) scene.overrideMaterial.dispose();
+  scene.overrideMaterial=saved.override;
+  scene.background=saved.bg;
+  renderer.toneMapping=saved.tone;
+  lastViewW=0; lastViewH=0; lastViewPR=0; /* 強制 resizeViewer 重設畫布尺寸 */
+  renderer.domElement.style.visibility="";
+  camera.fov=saved.fov; camera.aspect=saved.aspect;
+  camera.near=saved.near; camera.far=saved.far;
+  camera.position.copy(saved.camPos);
+  controls.target.copy(saved.target);
+  camera.updateProjectionMatrix();
+  if(gridHelper) gridHelper.visible=saved.gridVis;
+  if(axesHelper) axesHelper.visible=saved.axesVis;
+  modelHolder.scale.setScalar(1);
+  modelHolder.position.set(0,0,0);
+  modelHolder.rotation.set(0,0,0);
+  diagCamera=null;
+  diagRunning=false;
+  var cur=currentEntry();
+  while(modelHolder.children.length) modelHolder.remove(modelHolder.children[0]);
+  if(cur&&cur.object) modelHolder.add(cur.object);
+  resizeViewer();
+  controls.update();
+  if(!contextLost) renderer.render(scene,camera);
+}
+function renderMask(entry,azimuthDeg,scale,center,camDist){
+  while(modelHolder.children.length) modelHolder.remove(modelHolder.children[0]);
+  modelHolder.add(entry.object);
+  modelHolder.scale.setScalar(scale);
+  modelHolder.position.set(-center.x*scale,-center.y*scale,-center.z*scale);
+  modelHolder.rotation.set(0,0,0);
+  var rad=azimuthDeg*Math.PI/180;
+  var cam=diagCamera||camera;
+  cam.position.set(Math.sin(rad)*camDist,0,Math.cos(rad)*camDist);
+  cam.lookAt(0,0,0);
+  cam.updateProjectionMatrix();
+  renderer.render(scene,cam);
+  var ctx=diagMaskCanvas.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(renderer.domElement,0,0,DIAG_RES,DIAG_RES);
+  var data=ctx.getImageData(0,0,DIAG_RES,DIAG_RES).data;
+  var mask=new Uint8Array(DIAG_RES*DIAG_RES);
+  for(var i=0;i<mask.length;i++){
+    var o=i*4;
+    mask[i]=(data[o]+data[o+1]+data[o+2]>300)?1:0;
+  }
+  return mask;
+}
+function distanceToMask(mask){
+  var W=DIAG_RES,H=DIAG_RES,INF=1e9,SQ2=Math.SQRT2;
+  var dist=new Float32Array(W*H);
+  var i,x,y;
+  for(i=0;i<mask.length;i++) dist[i]=mask[i]?0:INF;
+  for(y=0;y<H;y++)for(x=0;x<W;x++){
+    i=y*W+x; if(dist[i]===0) continue;
+    var d=dist[i];
+    if(x>0) d=Math.min(d,dist[i-1]+1);
+    if(y>0){
+      d=Math.min(d,dist[i-W]+1);
+      if(x>0) d=Math.min(d,dist[i-W-1]+SQ2);
+      if(x<W-1) d=Math.min(d,dist[i-W+1]+SQ2);
+    }
+    dist[i]=d;
+  }
+  for(y=H-1;y>=0;y--)for(x=W-1;x>=0;x--){
+    i=y*W+x; if(dist[i]===0) continue;
+    var d2=dist[i];
+    if(x<W-1) d2=Math.min(d2,dist[i+1]+1);
+    if(y<H-1){
+      d2=Math.min(d2,dist[i+W]+1);
+      if(x<W-1) d2=Math.min(d2,dist[i+W+1]+SQ2);
+      if(x>0) d2=Math.min(d2,dist[i+W-1]+SQ2);
+    }
+    dist[i]=d2;
+  }
+  return dist;
+}
+function lerpColor(c1,c2,t){
+  return [Math.round(c1[0]+(c2[0]-c1[0])*t),
+          Math.round(c1[1]+(c2[1]-c1[1])*t),
+          Math.round(c1[2]+(c2[2]-c1[2])*t)];
+}
+function maskToCanvas(mask,rgb){
+  var c=document.createElement("canvas"); c.width=DIAG_RES; c.height=DIAG_RES;
+  var ctx=c.getContext("2d");
+  var img=ctx.createImageData(DIAG_RES,DIAG_RES);
+  for(var i=0;i<mask.length;i++){
+    var o=i*4;
+    if(mask[i]){ img.data[o]=rgb[0]; img.data[o+1]=rgb[1]; img.data[o+2]=rgb[2]; }
+    else{ img.data[o]=24; img.data[o+1]=8; img.data[o+2]=24; }
+    img.data[o+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+function analyzeMasks(maskA,maskB){
+  var inter=0,union=0,aOnly=0,bOnly=0,i;
+  for(i=0;i<maskA.length;i++){
+    if(maskA[i]&&maskB[i]) inter++;
+    if(maskA[i]||maskB[i]) union++;
+    if(maskA[i]&&!maskB[i]) aOnly++;
+    if(!maskA[i]&&maskB[i]) bOnly++;
+  }
+  var distToB=distanceToMask(maskB), distToA=distanceToMask(maskA);
+  var sumDev=0,maxDev=0,diffCount=aOnly+bOnly;
+  var heat=document.createElement("canvas"); heat.width=DIAG_RES; heat.height=DIAG_RES;
+  var hctx=heat.getContext("2d");
+  var img=hctx.createImageData(DIAG_RES,DIAG_RES);
+  for(i=0;i<maskA.length;i++){
+    var o=i*4, rgb;
+    if(maskA[i]&&maskB[i]) rgb=[232,220,235];
+    else if(maskA[i]){
+      var dA=distToB[i]; sumDev+=dA; if(dA>maxDev) maxDev=dA;
+      rgb=lerpColor([255,214,64],[255,45,85],Math.min(dA/24,1));
+    }else if(maskB[i]){
+      var dB=distToA[i]; sumDev+=dB; if(dB>maxDev) maxDev=dB;
+      rgb=lerpColor([64,224,255],[80,80,255],Math.min(dB/24,1));
+    }else rgb=[24,8,24];
+    img.data[o]=rgb[0]; img.data[o+1]=rgb[1]; img.data[o+2]=rgb[2]; img.data[o+3]=255;
+  }
+  hctx.putImageData(img,0,0);
+  return {
+    iou:union?inter/union:1,
+    aOnlyPct:union?aOnly/union*100:0,
+    bOnlyPct:union?bOnly/union*100:0,
+    meanDevPx:diffCount?sumDev/diffCount:0,
+    maxDevPx:maxDev,
+    maskA:maskA,maskB:maskB,heat:heat,
+    silA:maskToCanvas(maskA,[255,245,250]),
+    silB:maskToCanvas(maskB,[255,245,250])
+  };
+}
+function iouClass(pct){ return pct>=90?"good":pct>=80?"warn":"bad"; }
+function nextFrame(){
+  return new Promise(function(r){
+    var done=false;
+    function fin(){ if(!done){ done=true; r(); } }
+    requestAnimationFrame(function(){ setTimeout(fin,10); });
+    setTimeout(fin,80); /* 分頁隱藏時 rAF 不觸發，避免診斷永遠卡住 */
+  });
+}
+async function runDiag(){
+  if(diagRunning||!threeOK||contextLost) return;
+  var a=entryById(diagSel.a), b=entryById(diagSel.b);
+  if(!a||!b||diagCandidates().length<2){
+    $("diagStatus").textContent="請先載入兩個可預覽的模型，再開始診斷。";
+    return;
+  }
+  var mode=$("diagAlign").value;
+  var angles=[{deg:0,label:"正面"},{deg:45,label:"45 度"},{deg:90,label:"側面"},{deg:180,label:"背面"}];
+  var results=[], saved=null;
+  $("diagRunBtn").disabled=true;
+  $("diagDownloadBtn").disabled=true;
+  clearDiagResults();
+  var releaseBetween=isCoarse&&a.id!==b.id&&
+    (a.size>10*1024*1024||b.size>10*1024*1024||
+     (a.stats&&a.stats.triangles>300000)||(b.stats&&b.stats.triangles>300000));
+  try{
+    setDiagRes(diagResolution(a,b));
+    var tf=diagTransform(a,b,mode);
+    saved=setupDiagRender(tf.halfExtent);
+    for(var i=0;i<angles.length;i++){
+      $("diagStatus").textContent="診斷中：渲染"+angles[i].label+"輪廓（"+(i+1)+" / 4）…";
+      await nextFrame();
+      var maskA=renderMask(a,angles[i].deg,tf.scaleA,tf.centerA,tf.camDist);
+      /* 手機診斷大模型時，每渲染完一個就釋放其 GPU 資源，
+         同一時間只保留一個模型的幾何／貼圖在 GPU，避免兩個 20 MB 級模型同時佔滿 */
+      if(releaseBetween) releaseGPU(a);
+      await nextFrame(); /* 兩個大模型渲染之間讓出主線程，避免凍結 */
+      var maskB=renderMask(b,angles[i].deg,tf.scaleB,tf.centerB,tf.camDist);
+      if(releaseBetween) releaseGPU(b);
+      await nextFrame();
+      var r=analyzeMasks(maskA,maskB);
+      r.deg=angles[i].deg; r.label=angles[i].label;
+      r.meanDevPct=tf.pxPerUnit*tf.heightUnit>0?
+        r.meanDevPx/(tf.pxPerUnit*tf.heightUnit)*100:0;
+      results.push(r);
+    }
+  }catch(err){
+    $("diagStatus").textContent="診斷失敗："+(err&&err.message?err.message:err);
+    if(saved) teardownDiagRender(saved);
+    refreshDiagControls();
+    return;
+  }
+  teardownDiagRender(saved);
+  /* 診斷用完即釋放非目前模型的 GPU 資源，只留目前預覽的一個 */
+  var curAfterDiag=currentEntry();
+  [a,b].forEach(function(e){ if(!curAfterDiag||e.id!==curAfterDiag.id) releaseGPU(e); });
+  await nextFrame();
+  var avg=results.reduce(function(s,r){return s+r.iou;},0)/results.length*100;
+  diagResult={aId:a.id,bId:b.id,mode:mode,results:results,avg:avg,res:DIAG_RES};
+  $("iouGrid").innerHTML=
+    '<div class="iou-card"><div class="ang">四角度平均</div>'+
+    '<div class="pct '+iouClass(avg)+'">'+fmt1(avg)+'%</div>'+
+    '<div class="sub">IoU 重合度</div></div>'+
+    results.map(function(r){
+      var pct=r.iou*100;
+      return '<div class="iou-card"><div class="ang">'+esc(r.label)+'</div>'+
+        '<div class="pct '+iouClass(pct)+'">'+fmt1(pct)+'%</div>'+
+        '<div class="sub">只有 A '+fmt1(r.aOnlyPct)+'%・只有 B '+fmt1(r.bOnlyPct)+'%<br>'+
+        '平均偏差 '+fmt1(r.meanDevPct)+'% 身高</div></div>';
+    }).join("");
+  diagCompositeCanvas=buildDiagComposite(a,b,mode,results,avg);
+  /* 預覽用 blob URL 而非巨大 base64 字串，減低記憶體副本 */
+  var compositeRef=diagCompositeCanvas;
+  compositeRef.toBlob(function(blob){
+    if(!blob||diagCompositeCanvas!==compositeRef) return;
+    if(diagPreviewURL) URL.revokeObjectURL(diagPreviewURL);
+    diagPreviewURL=URL.createObjectURL(blob);
+    $("diagComposite").src=diagPreviewURL;
+  },"image/jpeg",0.92);
+  $("diagDiffTable").innerHTML=buildDiagDiffTable(a,b);
+  $("diagResults").hidden=false;
+  $("diagDownloadBtn").disabled=false;
+  overlayMask=results[0].maskA; overlayMaskFor=a.id; overlayTint=null;
+  /* 對照圖已拼好，釋放每角度的輪廓／熱力圖畫布與多餘遮罩，只留正面遮罩疊加用 */
+  results.forEach(function(r,ri){
+    if(r.silA){ r.silA.width=0; r.silA.height=0; r.silA=null; }
+    if(r.silB){ r.silB.width=0; r.silB.height=0; r.silB=null; }
+    if(r.heat){ r.heat.width=0; r.heat.height=0; r.heat=null; }
+    if(ri!==0) r.maskA=null;
+    r.maskB=null;
+  });
+  drawOverlay();
+  $("diagStatus").textContent="診斷完成：四角度平均 IoU "+fmt1(avg)+"%。"+
+    (a.id===b.id?"（A 與 B 是同一模型，分數應為 100%，可作 sanity check。）":"")+
+    "對照圖可下載存檔；上方「AI 分析報告」已同步加入診斷結果，可一鍵複製俾 AI。";
+  refreshDiagControls();
+}
+function truncText(s,n){
+  s=String(s||"");
+  return s.length>n?s.slice(0,n-1)+"…":s;
+}
+function buildDiagComposite(a,b,mode,results,avg){
+  var W=1440, headerH=190, rowH=360, footerH=210;
+  var H=headerH+rowH*results.length+footerH;
+  var c=document.createElement("canvas"); c.width=W; c.height=H;
+  var ctx=c.getContext("2d");
+  ctx.fillStyle="#1d0a24"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#ff5fa8"; ctx.fillRect(0,0,W,8);
+  ctx.textBaseline="alphabetic";
+  ctx.fillStyle="#fff5fa";
+  ctx.font="bold 46px sans-serif";
+  ctx.fillText("輪廓對比診斷",40,70);
+  ctx.font="28px sans-serif"; ctx.fillStyle="#e3bcd4";
+  ctx.fillText("A："+truncText(a.name,34),40,116);
+  ctx.fillText("B："+truncText(b.name,34),40,156);
+  ctx.textAlign="right";
+  ctx.font="26px sans-serif";
+  ctx.fillText((mode==="original"?"原始尺寸與原點":"同高置中")+"・正交投影・"+DIAG_RES+"×"+DIAG_RES,W-40,70);
+  ctx.fillStyle=avg>=90?"#4ade80":avg>=80?"#fbbf24":"#fb7185";
+  ctx.font="bold 64px sans-serif";
+  ctx.fillText(fmt1(avg)+"%",W-40,140);
+  ctx.font="24px sans-serif"; ctx.fillStyle="#e3bcd4";
+  ctx.fillText("四角度平均 IoU",W-40,172);
+  ctx.textAlign="left";
+  var colX=[210,550,890], colTitles=["A 輪廓","B 輪廓","差異熱力圖"];
+  ctx.font="bold 26px sans-serif"; ctx.fillStyle="#e3bcd4";
+  colTitles.forEach(function(t,i){ ctx.fillText(t,colX[i],headerH-14); });
+  ctx.fillText("IoU",1240,headerH-14);
+  results.forEach(function(r,i){
+    var y=headerH+i*rowH;
+    ctx.strokeStyle="rgba(255,122,184,.32)"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(40,y+6); ctx.lineTo(W-40,y+6); ctx.stroke();
+    ctx.fillStyle="#fff5fa"; ctx.font="bold 38px sans-serif";
+    ctx.fillText(r.label,40,y+90);
+    ctx.font="24px sans-serif"; ctx.fillStyle="#e3bcd4";
+    ctx.fillText(r.deg+"°",40,y+130);
+    ctx.drawImage(r.silA,colX[0],y+18,320,320);
+    ctx.drawImage(r.silB,colX[1],y+18,320,320);
+    ctx.drawImage(r.heat,colX[2],y+18,320,320);
+    var pct=r.iou*100;
+    ctx.fillStyle=pct>=90?"#4ade80":pct>=80?"#fbbf24":"#fb7185";
+    ctx.font="bold 56px sans-serif";
+    ctx.fillText(fmt1(pct)+"%",1240,y+90);
+    ctx.font="24px sans-serif"; ctx.fillStyle="#e3bcd4";
+    ctx.fillText("只有 A "+fmt1(r.aOnlyPct)+"%",1240,y+140);
+    ctx.fillText("只有 B "+fmt1(r.bOnlyPct)+"%",1240,y+180);
+    ctx.fillText("平均偏差",1240,y+230);
+    ctx.fillText(fmt1(r.meanDevPct)+"% 身高",1240,y+268);
+    ctx.fillText("最遠偏差",1240,y+318);
+    ctx.fillText(fmt1(r.maxDevPx)+" px",1240,y+352);
+  });
+  var fy=headerH+rowH*results.length+34;
+  var legend=[["#e8dceb","兩者重合"],["#ff2d55","只有 A 有（越紅差越遠）"],["#5050ff","只有 B 有（越藍差越遠）"]];
+  var lx=40;
+  ctx.font="25px sans-serif";
+  legend.forEach(function(item){
+    ctx.fillStyle=item[0]; ctx.fillRect(lx,fy-22,26,26);
+    ctx.fillStyle="#fff5fa"; ctx.fillText(item[1],lx+36,fy);
+    lx+=36+ctx.measureText(item[1]).width+44;
+  });
+  ctx.fillStyle="#e3bcd4"; ctx.font="24px sans-serif";
+  ctx.fillText("IoU 只量外輪廓，量不到貼圖顏色、UV 黑位、法線、手指細節與內部穿模；透明／蕾絲部件當作實心。",40,fy+52);
+  ctx.fillText("姿勢、朝向或對齊不一致時分數會被冤枉扣低。分數只是輔助，最後以眼睛看圖為準。",40,fy+92);
+  ctx.fillText("小黑黑模型檢查器 shh-model-check・純本地診斷・"+new Date().toLocaleString("zh-TW"),40,fy+140);
+  return c;
+}
+function textureInfo(e){
+  var meta=e.meta||{};
+  if(meta.images&&meta.images.length){
+    var maxW=0,maxH=0;
+    meta.images.forEach(function(img){
+      if(img.w>maxW) maxW=img.w;
+      if(img.h>maxH) maxH=img.h;
+    });
+    return {count:meta.images.length,
+      maxText:maxW?maxW+"×"+maxH:"尺寸未記錄"};
+  }
+  if(meta.textureRefs&&meta.textureRefs.length){
+    var present=meta.textureRefs.filter(function(r){return r.present||r.embedded;}).length;
+    return {count:present,maxText:present?"外部／內嵌圖片":"未配對"};
+  }
+  return {count:(e.stats&&e.stats.hasTexture)?1:0,
+    maxText:(e.stats&&e.stats.hasTexture)?"數量未記錄":"—"};
+}
+function animCount(e){
+  return (e.meta&&e.meta.animMeta)?e.meta.animMeta.length:(e.animations?e.animations.length:0);
+}
+function boneCount(e){
+  if(e.meta&&e.meta.boneCount) return e.meta.boneCount;
+  return e.stats?e.stats.bones||0:0;
+}
+function diffNumText(av,bv,fmt){
+  if(av==null||bv==null||!isFinite(av)||!isFinite(bv)) return "—";
+  var d=bv-av;
+  var sign=d>0?"+":d<0?"−":"";
+  var pct=av!==0?"（"+(d>0?"+":d<0?"−":"")+fmt1(Math.abs(d/av*100))+"%）":"";
+  return sign+fmt(Math.abs(d))+pct;
+}
+function buildDiffRows(a,b){
+  var dimsA=dimsText(a), dimsB=dimsText(b);
+  var texA=textureInfo(a), texB=textureInfo(b);
+  var sameUnit=dimsA&&dimsB&&dimsA.unit===dimsB.unit;
+  function dimRow(label,key){
+    if(!dimsA||!dimsB) return [label,"—","—","—"];
+    return [label,fmt1(dimsA[key])+" "+dimsA.unit,fmt1(dimsB[key])+" "+dimsB.unit,
+      sameUnit?diffNumText(dimsA[key],dimsB[key],fmt1):"單位不同，不直接相減"];
+  }
+  function sameText(x,y){ return x===y?"相同":"不同"; }
+  var rows=[
+    ["檔案大小",a.isSample?"範例":fmtBytes(a.size),b.isSample?"範例":fmtBytes(b.size),
+      (a.isSample||b.isSample)?"—":diffNumText(a.size,b.size,fmtBytes)],
+    ["面數（三角形）",fmtNum(a.stats?a.stats.triangles:0),fmtNum(b.stats?b.stats.triangles:0),
+      diffNumText(a.stats?a.stats.triangles:0,b.stats?b.stats.triangles:0,fmtNum)],
+    ["頂點數",fmtNum(a.stats?a.stats.vertices:0),fmtNum(b.stats?b.stats.vertices:0),
+      diffNumText(a.stats?a.stats.vertices:0,b.stats?b.stats.vertices:0,fmtNum)],
+    ["網格（mesh）",fmtNum(a.stats?a.stats.meshes:0),fmtNum(b.stats?b.stats.meshes:0),
+      diffNumText(a.stats?a.stats.meshes:0,b.stats?b.stats.meshes:0,fmtNum)],
+    ["材質數",fmtNum(a.stats?a.stats.materials:0),fmtNum(b.stats?b.stats.materials:0),
+      diffNumText(a.stats?a.stats.materials:0,b.stats?b.stats.materials:0,fmtNum)],
+    dimRow("高度","h"),dimRow("寬度","w"),dimRow("深度","d"),
+    ["上色方式",a.colorLabel||"—",b.colorLabel||"—",sameText(a.colorLabel,b.colorLabel)],
+    ["貼圖數量",String(texA.count),String(texB.count),
+      diffNumText(texA.count,texB.count,function(n){return String(Math.round(n));})],
+    ["貼圖最大尺寸",texA.maxText,texB.maxText,sameText(texA.maxText,texB.maxText)],
+    ["UV 座標",(a.stats&&a.stats.hasUV)?"有":"無",(b.stats&&b.stats.hasUV)?"有":"無",
+      sameText(!!(a.stats&&a.stats.hasUV),!!(b.stats&&b.stats.hasUV))],
+    ["頂點色",(a.stats&&a.stats.hasVertexColor)?"有":"無",(b.stats&&b.stats.hasVertexColor)?"有":"無",
+      sameText(!!(a.stats&&a.stats.hasVertexColor),!!(b.stats&&b.stats.hasVertexColor))],
+    ["骨骼數",fmtNum(boneCount(a)),fmtNum(boneCount(b)),
+      diffNumText(boneCount(a),boneCount(b),fmtNum)],
+    ["動作數",String(animCount(a)),String(animCount(b)),
+      diffNumText(animCount(a),animCount(b),function(n){return String(Math.round(n));})]
+  ];
+  return rows;
+}
+function buildDiagDiffTable(a,b){
+  var rows=buildDiffRows(a,b);
+  return '<table class="diff-table"><thead><tr><th style="width:22%">項目</th>'+
+    '<th style="width:28%">A・'+esc(truncText(a.name,26))+'</th>'+
+    '<th style="width:28%">B・'+esc(truncText(b.name,26))+'</th>'+
+    '<th style="width:22%">差異（B − A）</th></tr></thead><tbody>'+
+    rows.map(function(r){
+      return "<tr><td>"+esc(r[0])+"</td><td>"+esc(r[1])+"</td><td>"+esc(r[2])+"</td><td>"+esc(r[3])+"</td></tr>";
+    }).join("")+"</tbody></table>";
+}
+
+/* ===== AI 分析報告（整篇純文字，一鍵複製俾 AI） ===== */
+var aiCopiedText=null;
+function aiCapNote(total,cap){
+  return total>cap?"（只列首 "+cap+" 項，共 "+total+" 項）":"";
+}
+function aiNum(n){
+  var s=fmt1(n);
+  return s==="-0.0"?"0.0":s;
+}
+function aiEntryLines(e,index){
+  var meta=e.meta||{}, s=e.stats||{}, dims=dimsText(e);
+  var isMetric=e.format==="GLB"||e.format==="VRM"||e.format==="glTF"||e.isSample;
+  var L=[];
+  L.push("===== 模型 "+index+"："+e.name+" =====");
+  L.push("- 檔案名稱："+e.name);
+  L.push("- 格式："+e.format+(e.isSample?"（程序生成範例，並非使用者檔案）":""));
+  L.push("- 檔案大小："+(e.isSample?"—（範例）":fmtBytes(e.size)));
+  L.push("- 預覽狀態："+(e.error?"預覽載入失敗："+e.error:
+    s.fromMetaOnly?"預覽無法載入，以下數字由檔案結構估算，未計入綁骨姿勢":"可正常預覽"));
+  L.push("- 上色方式："+(e.colorLabel||"—"));
+  L.push("- 面數（三角形）："+fmtNum(s.triangles));
+  L.push("- 頂點數："+fmtNum(s.vertices));
+  L.push("- 網格（mesh）："+fmtNum(s.meshes)+"；材質："+fmtNum(s.materials));
+  if(dims){
+    L.push("- 尺寸："+dims.text);
+    if(s.bbox){
+      var f=isMetric?100:(e.format==="FBX"&&meta.unitScaleFactor>0?meta.unitScaleFactor:1),
+          u=(isMetric||e.format==="FBX")?" cm":"（原始單位）";
+      L.push("- 原點：底部最低點 "+aiNum(s.bbox.min.y*f)+u+"；最高點 "+aiNum(s.bbox.max.y*f)+u+
+        "；中心偏移 X "+aiNum((s.bbox.min.x+s.bbox.max.x)/2*f)+u+
+        " / Z "+aiNum((s.bbox.min.z+s.bbox.max.z)/2*f)+u);
+    }
+    if(!isMetric&&e.format!=="FBX")
+      L.push("- 單位：檔案本身未記錄；若原始單位為米，高度為 "+fmt1(dims.h*100)+
+        " cm；若為厘米，高度為 "+fmt1(dims.h)+" cm");
+  }else{
+    L.push("- 尺寸：無法計算（預覽載入失敗）");
+  }
+  var tex=textureInfo(e);
+  L.push("- 貼圖："+(s.hasTexture?"有":"無")+"；數量 "+tex.count+"；最大尺寸 "+tex.maxText);
+  if(meta.images&&meta.images.length){
+    L.push("- 貼圖清單"+aiCapNote(meta.images.length,16)+"：");
+    meta.images.slice(0,16).forEach(function(img){
+      L.push("  - "+img.name+"："+mimeLabel(img.mime)+
+        (img.w?"，"+img.w+"×"+img.h:"，尺寸無法讀取")+
+        (img.bytes?"，"+fmtBytes(img.bytes):"")+
+        (img.external?"，外部檔案":""));
+    });
+  }
+  if(meta.textureRefs&&meta.textureRefs.length){
+    L.push("- 貼圖引用"+aiCapNote(meta.textureRefs.length,16)+"：");
+    meta.textureRefs.slice(0,16).forEach(function(r){
+      L.push("  - "+r.name+"："+(r.embedded?"內嵌於檔案":r.present?"外部圖片，已配對":"外部圖片，未一併選擇"));
+    });
+  }
+  L.push("- UV 座標："+(s.hasUV?"有":"無"));
+  L.push("- 頂點色："+(s.hasVertexColor?"有":"無"));
+  if(isMetric){
+    L.push("- emissive 原色槽："+(s.hasEmissiveTex?"有":"無")+
+      "；unlit 原色材質："+(s.hasUnlit?"有":"無"));
+  }
+  if(s.solidColors&&s.solidColors.length)
+    L.push("- 純色："+s.solidColors.slice(0,6).join("、"));
+  if(meta.mats&&meta.mats.length){
+    L.push("- 材質清單"+aiCapNote(meta.mats.length,24)+"："+meta.mats.slice(0,24).map(function(m){
+      var tags=[];
+      if(m.baseTex) tags.push("貼圖");
+      if(m.emissiveTex) tags.push("原色槽");
+      if(m.unlit) tags.push("unlit");
+      if(m.mtoon) tags.push("MToon");
+      if(m.alphaMode&&m.alphaMode!=="OPAQUE") tags.push(m.alphaMode);
+      return m.name+(tags.length?"（"+tags.join("、")+"）":"");
+    }).join("；"));
+  }
+  if(meta.materialNames&&meta.materialNames.length)
+    L.push("- 材質清單"+aiCapNote(meta.materialNames.length,24)+"："+
+      meta.materialNames.slice(0,24).join("、"));
+  L.push("- 骨骼："+fmtNum(boneCount(e))+" 根"+
+    (meta.skinCount?"；綁骨（skin）："+fmtNum(meta.skinCount)+" 組":"")+
+    (meta.clusterCount?"；cluster："+fmtNum(meta.clusterCount):"")+
+    (s.morphs?"；Morph target："+fmtNum(s.morphs):""));
+  var anims=meta.animMeta||(e.animations||[]).map(function(c){
+    return {name:c.name,duration:c.duration};
+  });
+  L.push("- 動作："+anims.length+" 個"+
+    (anims.length?"（"+anims.slice(0,24).map(function(a){
+      return (a.name||"(未命名)")+(a.duration?"，"+fmt1(a.duration)+" 秒":"");
+    }).join("；")+(anims.length>24?"；…共 "+anims.length+" 個":"")+"）":""));
+  if(meta.vrm){
+    L.push("- VRM 版本："+meta.vrm.version+
+      (meta.vrm.title?"；標題："+meta.vrm.title:"")+
+      (meta.vrm.author?"；作者："+meta.vrm.author:""));
+    L.push("- VRM 表情數量："+fmtNum(meta.vrm.expressions)+
+      "；人形骨數量："+fmtNum(meta.vrm.bones)+
+      (meta.vrm.license?"；授權："+meta.vrm.license:""));
+  }
+  if(e.format==="OBJ"){
+    L.push("- MTL 檔："+(meta.mtlPresent?"有，已配對":
+      meta.mtllibs&&meta.mtllibs.length?"未選擇（需要 "+meta.mtllibs.join("、")+"）":"檔案未引用 MTL"));
+    L.push("- OBJ 原始頂點："+fmtNum(meta.sourceVertices)+
+      "；原始面（多邊形）："+fmtNum(meta.polygonFaces)+
+      "；UV 座標："+(meta.sourceUVs?fmtNum(meta.sourceUVs)+" 個":"無"));
+    if(meta.groups&&meta.groups.length)
+      L.push("- OBJ 群組"+aiCapNote(meta.groups.length,12)+"："+meta.groups.slice(0,12).join("、"));
+    if(meta.usedMats&&meta.usedMats.length)
+      L.push("- OBJ 使用的材質："+meta.usedMats.join("、"));
+  }
+  if(e.format==="STL"){
+    L.push("- STL 種類："+(meta.binary?"二進制（binary）":"文字（ascii）")+
+      "；STL 本身不儲存顏色、貼圖、骨骼與動作");
+  }
+  if(e.format==="FBX"){
+    L.push("- FBX 種類："+(meta.binary?"二進制（binary）":"文字（ASCII）")+
+      (meta.fbxVersion?"；FBX 版本："+meta.fbxVersion:"")+
+      (meta.creator?"；匯出工具："+meta.creator:""));
+    L.push("- FBX 單位（UnitScaleFactor）："+(meta.unitScaleFactor==null?1:meta.unitScaleFactor)+
+      "（1 = 厘米）；向上軸："+(meta.upAxis===2?"Z 軸（預覽已轉為 Y 軸向上）":meta.upAxis===0?"X 軸":"Y 軸"));
+    L.push("- FBX 幾何（Geometry）："+fmtNum(meta.geometryCount)+
+      "；模型節點（Model）："+fmtNum(meta.modelCount)+
+      "；原始頂點："+fmtNum(meta.sourceVertices)+
+      "；原始面（多邊形）："+fmtNum(meta.polygonCount));
+    L.push("- FBX 內嵌貼圖："+fmtNum(meta.embeddedTextureCount||0)+" 張；動作只列名稱，以靜止姿勢預覽");
+  }
+  if(meta.kind==="glb"){
+    if(meta.generator) L.push("- 匯出工具："+meta.generator);
+    if(meta.gltfVersion) L.push("- glTF 版本："+meta.gltfVersion);
+    L.push("- 節點："+fmtNum(meta.nodeCount));
+    L.push("- 擴展（extensionsUsed）："+
+      (meta.extensionsUsed&&meta.extensionsUsed.length?meta.extensionsUsed.join("、"):"無"));
+  }
+  L.push("- 檢查結果與警告：");
+  if(e.notes&&e.notes.length){
+    var label={good:"✓ 正常",warn:"⚠ 警告",bad:"✕ 問題",info:"ℹ 提示"};
+    e.notes.forEach(function(n){
+      L.push("  - ["+(label[n.level]||n.level)+"] "+n.text);
+    });
+  }else{
+    L.push("  - 無警告");
+  }
+  return L;
+}
+function buildAIReportText(){
+  if(!entries.length){
+    return "尚未載入模型。\n\n"+
+      "載入模型後，這裡會自動整理整篇分析報告：檔案名稱、格式、大小、面數、頂點、"+
+      "尺寸、上色方式、貼圖數量與尺寸、UV、頂點色、骨骼、動作與警告；"+
+      "做完輪廓對比診斷後，還會加入每角度 IoU、平均偏差與兩模型差異表。\n\n"+
+      "載入模型後，按「複製報告俾 AI」即可整篇貼上給 AI 分析。";
+  }
+  var L=[];
+  L.push("【小黑黑模型檢查器 shh-model-check・AI 分析報告】");
+  L.push("產生時間："+new Date().toLocaleString("zh-TW"));
+  L.push("檢查模型數量："+entries.length);
+  var cur=currentEntry();
+  if(cur) L.push("目前選取模型："+cur.name);
+  L.push("說明：以下數據由瀏覽器在本機檢查檔案結構與預覽幾何得出，檔案未上傳。"+
+    "綁骨模型尺寸以靜止／目前姿勢估算。");
+  L.push("");
+  entries.forEach(function(e,i){
+    L=L.concat(aiEntryLines(e,i+1));
+    L.push("");
+  });
+  var diagA=diagResult?entryById(diagResult.aId):null;
+  var diagB=diagResult?entryById(diagResult.bId):null;
+  if(diagResult&&diagA&&diagB){
+    L.push("===== 輪廓對比診斷 =====");
+    L.push("- 模型 A（基準）："+diagA.name+"（"+diagA.format+"）");
+    L.push("- 模型 B（對照）："+diagB.name+"（"+diagB.format+"）");
+    L.push("- 對齊方式："+(diagResult.mode==="original"?
+      "原始尺寸與原點（連大小位置一起比）":"同高置中（只比外形）"));
+    L.push("- 投影與解析度：正交投影，"+(diagResult.res||DIAG_RES)+"×"+(diagResult.res||DIAG_RES));
+    L.push("- 四角度平均 IoU 重合度："+fmt1(diagResult.avg)+"%");
+    diagResult.results.forEach(function(r){
+      L.push("- "+r.label+"（"+r.deg+"°）：IoU "+fmt1(r.iou*100)+
+        "%；只有 A "+fmt1(r.aOnlyPct)+"%；只有 B "+fmt1(r.bOnlyPct)+
+        "%；平均偏差 "+fmt1(r.meanDevPct)+"% 身高；最遠偏差 "+fmt1(r.maxDevPx)+" px");
+    });
+    L.push("- 兩模型差異表（差異 = B − A）：");
+    L.push("  項目｜A｜B｜差異");
+    buildDiffRows(diagA,diagB).forEach(function(r){
+      L.push("  "+r.join("｜"));
+    });
+    L.push("- 解讀限制：IoU 只量外輪廓，量不到貼圖顏色、UV 黑位、法線、手指細節與模型內部穿模；"+
+      "透明或蕾絲等以 alpha 挖空的部件在遮罩中當作實心；姿勢、朝向或對齊不一致時分數會被扣低。"+
+      "IoU 經驗參考：95% 以上輪廓幾乎相同，90–95% 有小差異，80–90% 差異明顯，"+
+      "80% 以下應先檢查姿勢、朝向與對齊方式。");
+    L.push("");
+  }else if(entries.length>=2){
+    L.push("===== 輪廓對比診斷 =====");
+    L.push("- 尚未進行輪廓對比診斷，因此未有 IoU 重合度數據。"+
+      "在檢查器下方選擇模型 A 與 B 並開始診斷後，本報告會自動加入每角度 IoU 與差異表。");
+    L.push("");
+  }
+  if(refImg){
+    var refA=entryById(diagSel.a);
+    L.push("===== 參考圖疊加對位 =====");
+    L.push("- 參考圖："+(refName||"(未記錄檔名)")+"（"+
+      refImg.naturalWidth+"×"+refImg.naturalHeight+" px）");
+    L.push("- 疊加模型 A："+(refA?refA.name+"（正面輪廓）":"尚未載入模型"));
+    L.push("- 疊加設定：透明度 "+$("refOpacity").value+"%；大小 "+$("refScale").value+
+      "%；左右移動 "+$("refX").value+"；上下移動 "+$("refY").value);
+    if(lastRefEstimate&&lastRefEstimate.iou!=null)
+      L.push("- 正面估算重合度："+fmt1(lastRefEstimate.iou*100)+"%（以"+
+        lastRefEstimate.method+"估算參考圖輪廓，背景複雜時僅供參考）");
+    else if(lastRefEstimate&&lastRefEstimate.unreliable)
+      L.push("- 正面估算重合度：無法可靠估算（參考圖背景太複雜或主體佔滿畫面），請以眼睛對位為準");
+    else
+      L.push("- 正面估算重合度：尚未估算（需載入模型並擷取正面輪廓）");
+    L.push("");
+  }
+  L.push("===== 請 AI 協助分析 =====");
+  L.push("請根據以上數據，分析"+(entries.length>1?"這些模型":"這個模型")+
+    "可能存在的問題（例如上色方式、貼圖、UV、頂點色、尺寸與原點、面數與效能、"+
+    "骨骼與動作、AR／網頁相容性"+(diagResult&&diagA&&diagB?"，以及兩個版本的輪廓差異":"")+
+    "），指出最需要優先處理的項目，並給出具體、可執行的修正建議與檢查步驟。"+
+    "若數據不足以判斷，請說明還需要哪些截圖或資訊，不要臆測檔案中沒有的內容。");
+  return L.join("\n");
+}
+function refreshAIReport(){
+  var box=$("aiReportText");
+  if(!box) return;
+  var text=buildAIReportText();
+  if(box.value!==text){
+    var top=box.scrollTop;
+    box.value=text;
+    box.scrollTop=top;
+    if(aiCopiedText&&aiCopiedText!==text){
+      aiCopiedText=null;
+      var st=$("aiCopyStatus");
+      st.textContent="報告內容已更新，請再按一次「複製報告俾 AI」。";
+      st.className="err";
+    }
+  }
+  $("aiCopyBtn").disabled=!entries.length;
+  $("aiDownloadBtn").disabled=!entries.length;
+}
+function aiCopyDone(text,viaFallback){
+  aiCopiedText=text;
+  var st=$("aiCopyStatus");
+  st.textContent="✓ 已複製整篇報告（共 "+fmtNum(text.length)+" 字），貼上給 AI 即可分析。";
+  st.className="ok";
+  var btn=$("aiCopyBtn");
+  btn.textContent="✓ 已複製";
+  setTimeout(function(){ btn.textContent="複製報告俾 AI"; },2200);
+}
+async function copyAIReport(){
+  refreshAIReport();
+  var box=$("aiReportText"), text=box.value;
+  if(!entries.length) return;
+  if(window.isSecureContext&&navigator.clipboard&&navigator.clipboard.writeText){
+    try{
+      await navigator.clipboard.writeText(text);
+      aiCopyDone(text,false);
+      return;
+    }catch(err){ /* 剪貼簿權限失敗，改用全選後備 */ }
+  }
+  box.focus();
+  box.select();
+  try{ box.setSelectionRange(0,text.length); }catch(err){}
+  var ok=false;
+  try{ ok=document.execCommand("copy"); }catch(err){ ok=false; }
+  if(ok){
+    aiCopyDone(text,true);
+  }else{
+    var st=$("aiCopyStatus");
+    st.textContent="剪貼簿權限被拒，已為您全選整篇報告，請長按選取範圍並選擇「複製」。";
+    st.className="err";
+    box.scrollIntoView({behavior:"smooth",block:"center"});
+  }
+}
+function downloadAIReport(){
+  refreshAIReport();
+  if(!entries.length) return;
+  var text=$("aiReportText").value;
+  var d=new Date();
+  function pad(n){ return (n<10?"0":"")+n; }
+  var stamp=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+
+    "-"+pad(d.getHours())+pad(d.getMinutes());
+  var blob=new Blob(["\ufeff"+text],{type:"text/plain;charset=utf-8"});
+  var link=document.createElement("a");
+  link.href=URL.createObjectURL(blob);
+  link.download="小黑黑模型檢查器-AI分析報告-"+stamp+".txt";
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(function(){ URL.revokeObjectURL(link.href); },4000);
+  var st=$("aiCopyStatus");
+  st.textContent="✓ 報告已下載為 .txt 檔案。";
+  st.className="ok";
+}
+
+/* ===== 參考圖疊加對位 ===== */
+async function ensureOverlayMask(){
+  if(overlayMask&&overlayMaskFor===diagSel.a) return true;
+  var a=entryById(diagSel.a);
+  if(!a||!threeOK||diagRunning) return false;
+  var saved=null;
+  try{
+    setDiagRes(diagResolution(a,a));
+    var tf=diagTransform(a,a,"normalize");
+    saved=setupDiagRender(tf.halfExtent);
+    await nextFrame();
+    overlayMask=renderMask(a,0,tf.scaleA,tf.centerA,tf.camDist);
+    overlayMaskFor=a.id; overlayTint=null;
+  }catch(err){
+    if(saved) teardownDiagRender(saved);
+    return false;
+  }
+  teardownDiagRender(saved);
+  var curOv=currentEntry();
+  if(!curOv||a.id!==curOv.id) releaseGPU(a);
+  refreshDiagControls();
+  return true;
+}
+function overlayTintCanvas(){
+  if(overlayTint) return overlayTint;
+  if(!overlayMask) return null;
+  var c=document.createElement("canvas"); c.width=DIAG_RES; c.height=DIAG_RES;
+  var ctx=c.getContext("2d");
+  var img=ctx.createImageData(DIAG_RES,DIAG_RES);
+  for(var i=0;i<overlayMask.length;i++){
+    if(!overlayMask[i]) continue;
+    var o=i*4;
+    img.data[o]=255; img.data[o+1]=95; img.data[o+2]=168; img.data[o+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  overlayTint=c;
+  return c;
+}
+function refTransform(canvasSize){
+  var scale=parseInt($("refScale").value,10)/100;
+  var fit=Math.min(canvasSize/refImg.naturalWidth,canvasSize/refImg.naturalHeight)*scale;
+  var w=refImg.naturalWidth*fit, h=refImg.naturalHeight*fit;
+  var unit=canvasSize/640;
+  return {w:w,h:h,
+    x:(canvasSize-w)/2+parseInt($("refX").value,10)*unit,
+    y:(canvasSize-h)/2+parseInt($("refY").value,10)*unit};
+}
+function estimateRefIoU(){
+  if(!refImg||!overlayMask) return null;
+  var c=document.createElement("canvas"); c.width=DIAG_RES; c.height=DIAG_RES;
+  var ctx=c.getContext("2d",{willReadFrequently:true});
+  var t=refTransform(DIAG_RES);
+  ctx.drawImage(refImg,t.x,t.y,t.w,t.h);
+  var data=ctx.getImageData(0,0,DIAG_RES,DIAG_RES).data;
+  /* 先看圖內是否有透明背景；沒有的話以四角顏色當背景 */
+  var x0=Math.max(0,Math.floor(t.x)), x1=Math.min(DIAG_RES,Math.ceil(t.x+t.w));
+  var y0=Math.max(0,Math.floor(t.y)), y1=Math.min(DIAG_RES,Math.ceil(t.y+t.h));
+  var inRect=0, transparent=0, x, y, i, o;
+  for(y=y0;y<y1;y++)for(x=x0;x<x1;x++){
+    inRect++;
+    if(data[(y*DIAG_RES+x)*4+3]<128) transparent++;
+  }
+  var useAlpha=inRect>0&&transparent/inRect>0.05;
+  var bg=[0,0,0], bgCount=0;
+  if(!useAlpha){
+    [[x0,y0],[x1-1,y0],[x0,y1-1],[x1-1,y1-1]].forEach(function(p){
+      var oo=(p[1]*DIAG_RES+p[0])*4;
+      if(data[oo+3]>=128){ bg[0]+=data[oo]; bg[1]+=data[oo+1]; bg[2]+=data[oo+2]; bgCount++; }
+    });
+    if(bgCount){ bg=[bg[0]/bgCount,bg[1]/bgCount,bg[2]/bgCount]; }
+  }
+  var inter=0,union=0,refCount=0;
+  for(i=0;i<overlayMask.length;i++){
+    o=i*4;
+    var inRef;
+    if(useAlpha) inRef=data[o+3]>=128;
+    else{
+      if(data[o+3]<128) inRef=false;
+      else{
+        var dr=data[o]-bg[0], dg=data[o+1]-bg[1], db=data[o+2]-bg[2];
+        inRef=(dr*dr+dg*dg+db*db)>42*42;
+      }
+    }
+    if(inRef) refCount++;
+    if(inRef&&overlayMask[i]) inter++;
+    if(inRef||overlayMask[i]) union++;
+  }
+  var coverage=refCount/overlayMask.length;
+  if(coverage<0.01||coverage>0.95||!union) return {unreliable:true};
+  return {iou:inter/union,method:useAlpha?"透明背景":"背景色差"};
+}
+function drawOverlay(){
+  var canvas=$("overlayCanvas");
+  if(!canvas) return;
+  var ctx=canvas.getContext("2d");
+  ctx.fillStyle="#180818"; ctx.fillRect(0,0,640,640);
+  $("refOpacityVal").textContent=$("refOpacity").value+"%";
+  $("refScaleVal").textContent=$("refScale").value+"%";
+  $("refXVal").textContent=$("refX").value;
+  $("refYVal").textContent=$("refY").value;
+  var tint=overlayTintCanvas();
+  if(tint){
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(tint,0,0,640,640);
+    ctx.fillStyle="#ffe9f4"; ctx.font="bold 24px sans-serif";
+    ctx.fillText("模型 A 正面輪廓",18,36);
+  }else{
+    ctx.fillStyle="#e3bcd4"; ctx.font="26px sans-serif"; ctx.textAlign="center";
+    ctx.fillText("載入模型後，模型 A 的正面輪廓會顯示在此",320,310);
+    ctx.fillText("完成一次輪廓診斷，或選擇參考圖即可擷取",320,352);
+    ctx.textAlign="left";
+  }
+  if(refImg){
+    var t=refTransform(640);
+    ctx.globalAlpha=parseInt($("refOpacity").value,10)/100;
+    ctx.drawImage(refImg,t.x,t.y,t.w,t.h);
+    ctx.globalAlpha=1;
+    ctx.strokeStyle="rgba(255,122,184,.7)"; ctx.lineWidth=2;
+    ctx.strokeRect(t.x,t.y,t.w,t.h);
+  }
+  var note=$("refIou");
+  if(refImg&&overlayMask){
+    var est=estimateRefIoU();
+    lastRefEstimate=est;
+    if(!est||est.unreliable)
+      note.textContent="參考圖背景太複雜或主體佔滿畫面，無法可靠估算重合度，請以眼睛對位為準。";
+    else
+      note.textContent="正面估算重合度："+fmt1(est.iou*100)+"%（以"+est.method+
+        "估算參考圖輪廓，背景複雜時僅供參考；調整大小與位置對位後再看）。";
+  }else if(refImg){
+    lastRefEstimate=null;
+    note.textContent="已載入參考圖；載入模型後即可疊加模型 A 的正面輪廓對位。";
+  }else{
+    lastRefEstimate=null;
+  }
+  refreshAIReport();
 }
 
 /* ============ 事件 ============ */
@@ -2274,11 +3635,18 @@ function initEvents(){
 
   $("sampleBtn").addEventListener("click",loadSamples);
   $("clearBtn").addEventListener("click",function(){
-    entries.slice().forEach(function(e){ disposeObject(e.object); });
-    entries=[]; selectedId=null; pendingLarge=[]; renderLargeBanner();
+    entries.slice().forEach(function(e){ disposeEntry(e); });
+    entries=[]; selectedId=null; pendingLarge=[]; diagSelTouchedB=false; renderLargeBanner();
+    Object.keys(companionImg).forEach(function(k){ URL.revokeObjectURL(companionImg[k]); });
+    companionImg={}; companionMtl={};
+    clearDiagResults();
+    overlayMask=null; overlayMaskFor=null; overlayTint=null;
+    $("diagStatus").textContent="";
+    drawOverlay();
     if(modelHolder) while(modelHolder.children.length) modelHolder.remove(modelHolder.children[0]);
     $("viewerEmpty").hidden=false; $("gestureHint").hidden=true;
     setupAnimBar(null); renderList(); renderReport();
+    requestRender();
     showStatus("已清除全部模型。",false);
   });
   $("modeLit").addEventListener("click",function(){ viewState.unlit=false; applyViewState(); });
@@ -2310,6 +3678,86 @@ function initEvents(){
     var e=currentEntry(); if(!e) return;
     e.playing=!e.playing;
     setupAnimBar(e);
+    requestRender();
+  });
+  /* AI 分析報告 */
+  $("aiCopyBtn").addEventListener("click",copyAIReport);
+  $("aiDownloadBtn").addEventListener("click",downloadAIReport);
+  $("aiExpandBtn").addEventListener("click",function(){
+    var box=$("aiReportText");
+    var expanded=box.classList.toggle("expanded");
+    this.setAttribute("aria-expanded",String(expanded));
+    this.textContent=expanded?"收起預覽":"展開全文";
+  });
+  /* 輪廓對比診斷 */
+  $("diagA").addEventListener("change",function(){
+    diagSel.a=parseInt(this.value,10);
+    if(overlayMaskFor!==diagSel.a){ overlayMask=null; overlayMaskFor=null; overlayTint=null; }
+    drawOverlay();
+    if(refImg) ensureOverlayMask().then(drawOverlay);
+  });
+  $("diagB").addEventListener("change",function(){
+    diagSel.b=parseInt(this.value,10);
+    diagSelTouchedB=true;
+  });
+  $("diagRunBtn").addEventListener("click",runDiag);
+  $("diagSampleBtn").addEventListener("click",function(){
+    var ids=loadSamples();
+    if(ids){ diagSel.a=ids.a; diagSel.b=ids.b; }
+    refreshDiagControls();
+    runDiag();
+  });
+  $("diagDownloadBtn").addEventListener("click",function(){
+    if(!diagCompositeCanvas) return;
+    diagCompositeCanvas.toBlob(function(blob){
+      if(!blob){ $("diagStatus").textContent="對照圖產生失敗，請再試一次。"; return; }
+      var a=entryById(diagResult?diagResult.aId:diagSel.a);
+      var b=entryById(diagResult?diagResult.bId:diagSel.b);
+      function safe(e){ return e?e.name.replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_"):"模型"; }
+      var link=document.createElement("a");
+      link.href=URL.createObjectURL(blob);
+      link.download="輪廓對比-"+safe(a)+"-vs-"+safe(b)+".png";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function(){ URL.revokeObjectURL(link.href); },4000);
+      $("diagStatus").textContent="對照圖已儲存為 PNG。";
+    },"image/png");
+  });
+  /* 參考圖疊加 */
+  var refInput=$("refInput");
+  $("refPickBtn").addEventListener("click",function(){ refInput.click(); });
+  refInput.addEventListener("change",function(){
+    var file=refInput.files&&refInput.files[0];
+    refInput.value="";
+    if(!file) return;
+    if(refURL) URL.revokeObjectURL(refURL);
+    refURL=URL.createObjectURL(file);
+    var img=new Image();
+    img.onload=function(){
+      refImg=img;
+      refName=file.name;
+      $("refClearBtn").hidden=false;
+      ensureOverlayMask().then(function(){ drawOverlay(); });
+      drawOverlay();
+    };
+    img.onerror=function(){
+      $("refIou").textContent="這張參考圖無法開啟，請選擇 PNG、JPG 或 WebP 圖片。";
+    };
+    img.src=refURL;
+  });
+  $("refClearBtn").addEventListener("click",function(){
+    refImg=null; refName=null; lastRefEstimate=null;
+    if(refURL){ URL.revokeObjectURL(refURL); refURL=null; }
+    $("refClearBtn").hidden=true;
+    $("refIou").textContent="載入模型並完成一次診斷（或選擇參考圖）後，這裡會顯示正面輪廓與參考圖的估算重合度。";
+    drawOverlay();
+  });
+  var overlayQueued=false;
+  ["refOpacity","refScale","refX","refY"].forEach(function(id){
+    $(id).addEventListener("input",function(){
+      if(overlayQueued) return;
+      overlayQueued=true;
+      requestAnimationFrame(function(){ overlayQueued=false; drawOverlay(); });
+    });
   });
   window.addEventListener("error",function(ev){
     if(ev&&ev.message) showStatus("發生了一些問題："+ev.message+"。如果模型預覽不正常，請重新整理頁面後再開啟。",true);
@@ -2318,6 +3766,8 @@ function initEvents(){
 initThree();
 initEvents();
 applyViewState();
+refreshDiagControls();
+drawOverlay();
 </script>
 </body>
 </html>
